@@ -25,9 +25,8 @@ A personal software platform: one core (FastAPI + SQLite + login, later) with sm
 - One generic `entries` table: `module, metric, value, unit, data (JSON), recorded_at (ISO-8601), source, external_id`, plus sync columns `client_id, updated_at, deleted_at, rev`, with `UNIQUE(source, external_id)` so re-imports never duplicate.
 - New module = new page + conventions on `entries`, not new tables (unless truly needed).
 - Lifting convention (DESIGN D22–D26): sets are `module=lifting`, `metric=<exercise key>` (e.g. `bench_press`, permanent), `value`=weight as typed, `unit=lb|kg`, `data={"reps", "set", "workout": <workout client_id>}`. Workouts are `metric=_workout`; custom/edited exercises `metric=_exercise` (id `exercise:<key>`); settings `module=settings`. Metrics starting with `_` are never sets.
-- Lifting page code: `static/lifting/` = `app.js` (UI) + pure modules `workouts.js`, `library.js`, `units.js`, `stats.js`, `progress.js` (tested: `node tests/run.mjs`).
 - Shared by all pages: colours in `static/core/theme.css` (accent = portfolio pink), confirm dialog + toast in `static/core/ui.js` (DESIGN D45), line chart in `static/core/chart.js` (D50), icons in `static/core/icons.js` (Lucide, no emoji: D51). Destructive or creating actions confirm first.
-- Home launcher at `static/index.html` (`/`). Guitar: `static/guitar/` = `app.js` (tuner UI) + pure `pitch.js` (YIN) and `music.js` (notes, tunings); custom tunings are `module=guitar, metric=_tuning` entries (DESIGN D42–D44).
+- Guitar custom tunings are `module=guitar, metric=_tuning` entries (DESIGN D42–D44).
 - Importers (later): each converts one app's export/API into entries; always set `source` + `external_id`; keep raw files under `raw/` (gitignored).
 
 ## Testing
@@ -52,8 +51,6 @@ API docs at http://localhost:8000/docs, home at http://localhost:8000/, lifting 
 
 ## Roadmap
 The build order and step-by-step plans are in `docs/PLAN.md` (details in `docs/plans/`). Future ideas (not scheduled) live in `IDEAS.md`; add new ones there.
-
-Core (started) → Lifting (installed on phone via Tailscale ✓; step 1 workouts + 5 tabs ✓, step 2 Progress overview + Exercises editing ✓ → 3 Bodyweight → 4 Profile → 5 photos/posts; rest timer later) → Body/food → Video challenge → Importers → Android companion (volume slider, sound-dose logger) → maybe PC clipboard companion → Guitar (tuner ✓; song lists, practice log next).
 
 ### Lifting changes queued (owner's feedback, not done yet)
 How to build each one: `docs/research/lifting-queued-ui.md`.
