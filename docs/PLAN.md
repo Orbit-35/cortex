@@ -51,7 +51,7 @@ Effort: S = under an hour or two, M = about half a day, L = a day or more.
 
 ### Apps research (Nov 30): read before Stage 2
 [research/apps.md](research/apps.md) recommends this order:
-1. The PC server starts by itself (a scheduled task, `serve.py`).
+1. The PC server starts by itself (a scheduled task, `serve.py`). **Skipped:** the owner plans to host the server somewhere else and doesn't want extra software on the PC.
 2. Phone: Tailscale as Always-on VPN.
 3. A clear "Can't reach your PC" message with an Open Tailscale button.
 4. Install Cortex from Edge on Windows.
