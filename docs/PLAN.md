@@ -49,6 +49,16 @@ Effort: S = under an hour or two, M = about half a day, L = a day or more.
 - **Then:** move the data from Chrome (sync first), and work through the phone checklist.
 - **Result:** the tuner's mic works in the app, which asks for permission each time as you want.
 
+### Apps research (Nov 30): read before Stage 2
+[research/apps.md](research/apps.md) recommends this order:
+1. The PC server starts by itself (a scheduled task, `serve.py`).
+2. Phone: Tailscale as Always-on VPN.
+3. A clear "Can't reach your PC" message with an Open Tailscale button.
+4. Install Cortex from Edge on Windows.
+5. Android with Capacitor **8.6.3 pinned** (9.0.0 came out the same day) and live updates moved into Stage 2.
+
+The desktop app is a client only, never the server. Not decided with the owner yet.
+
 ### Next up: sync errors are never silent (S–M)
 Planned with the owner for the next session. Today a server-refused entry disappears from the outbox with only a console warning, and a refused delete is lost for good. Plan and findings: [plans/sync-errors.md](plans/sync-errors.md).
 
