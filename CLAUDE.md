@@ -54,6 +54,5 @@ The build order and step-by-step plans are in `docs/PLAN.md` (details in `docs/p
 
 ### Lifting changes queued (owner's feedback, not done yet)
 How to build each one: `docs/research/lifting-queued-ui.md`.
-- No ticking off: a set with values is part of the workout when saved. Drop the tick column, the unticked warning on Finish, and tick-based PR toasts (move PR feedback elsewhere).
 - Exercise ••• opens a small popup menu (Add note, Add cue, Remove exercise), not the big inline grid.
 - Reorder exercises by long-press and drag: the card lifts out, moves up/down with a highlight; remove Move up/down from menus.

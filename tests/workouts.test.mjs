@@ -4,7 +4,7 @@ import { showWeight, parseWeight, convert } from "../static/lifting/units.js";
 import { resolveExercises, newKey, slug, exerciseFor } from "../static/lifting/library.js";
 import {
   groupWorkouts, legacyPlan, commitPlan, draftFromWorkout, newDraft, blankRow,
-  previousSets, deletePlan, volumeKg, WORKOUT,
+  previousSets, deletePlan, volumeKg, WORKOUT, draftPrs, incompleteRows, isComplete,
 } from "../static/lifting/workouts.js";
 
 // ---- units ----
@@ -46,12 +46,12 @@ assert.equal(volumeKg(grouped[1].exercises[0].sets), 800);
 assert.equal(previousSets(grouped, "bench_press", at(5, 0)).length, 2);
 assert.equal(previousSets(grouped, "bench_press", at(1, 0)).length, 0);
 
-// ---- live workout: only ticked sets are saved, numbered 1..n ----
+// ---- live workout: every set with reps is saved (no ticking, D59), numbered 1..n ----
 const live = newDraft({ id: "w1", mode: "live", unit: "lb", start: at(10, 18), name: "Push" });
 live.exercises.push({ key: "bench_press", notes: "felt good", sets: [
-  { ...blankRow("s1"), weight: "225", reps: "5", rpe: 8.5, done: true, at: at(10, 18) },
-  { ...blankRow("s2"), weight: "225", reps: "", done: false },
-  { ...blankRow("s3"), weight: "230.5", reps: "3", done: true, at: at(10, 19) },
+  { ...blankRow("s1"), weight: "225", reps: "5", rpe: 8.5, at: at(10, 18) },
+  { ...blankRow("s2"), weight: "225", reps: "" },                     // no reps: not saved
+  { ...blankRow("s3"), weight: "230.5", reps: "3", at: at(10, 19) },
 ] });
 live.exercises.push({ key: "dip", notes: "", sets: [blankRow("s4")] });
 const saved = commitPlan(live, null, new Date(2026, 10, 10, 19, 30));
@@ -103,6 +103,48 @@ assert.equal(pastOut[1].recorded_at, at(3, 12));
 assert.equal(pastOut[0].data.duration_min, 75);
 
 assert.ok(deletePlan(w).every((e) => e.deleted_at));
+
+// ---- no ticking (D59): old drafts with done:false still save their values; incomplete rows ----
+{
+  const old = newDraft({ id: "w9", mode: "live", unit: "kg", start: at(12, 18), name: "Old draft" });
+  old.exercises.push({ key: "squat", notes: "", sets: [
+    { id: "o1", weight: "100", reps: "5", rpe: null, type: null, done: false, at: null }, // never ticked
+    { id: "o2", weight: "", reps: "12", rpe: null, type: null, done: false, at: null },   // bodyweight
+    { id: "o3", weight: "100", reps: "", rpe: null, type: null, done: true, at: null },   // ticked, no reps
+    { id: "o4", weight: "", reps: "", rpe: null, type: null, done: false, at: null },     // empty
+  ] });
+  const out = commitPlan(old, null, new Date(2026, 10, 12, 19));
+  assert.deepEqual(out.slice(1).map((e) => [e.client_id, e.value, e.data.reps]), [["o1", 100, 5], ["o2", null, 12]]);
+  assert.equal(out[1].recorded_at, new Date(2026, 10, 12, 19).toISOString(), "no time recorded: saved at Finish");
+  assert.deepEqual(incompleteRows(old).map((r) => r.id), ["o3"], "only the typed-but-unsaveable row");
+  assert.equal(isComplete({ weight: "abc", reps: "5" }), false);
+  assert.equal(isComplete({ weight: "60", reps: "0" }), false);
+  assert.equal(isComplete({ weight: "60", reps: "2.5" }), false);
+}
+
+// ---- PRs while typing (draftPrs) ----
+{
+  const hist = [S("h1", "bench_press", 100, 5, at(1, 18), { workout: "old" }), S("h2", "bench_press", 60, 12, at(1, 18), { workout: "old" })];
+  const mk = (rows, extra = {}) => {
+    const dr = newDraft({ id: "w5", mode: "live", unit: "kg", start: at(5, 18), name: "Push", ...extra });
+    dr.exercises.push({ key: "bench_press", notes: "", sets: rows.map(([id, w, r, type = null]) => ({ ...blankRow(id), weight: w, reps: r, type })) });
+    return dr;
+  };
+  assert.equal(draftPrs(mk([["a", "100", "5"]]), []).size, 0, "a first-ever exercise is not a PR");
+  assert.deepEqual([...draftPrs(mk([["a", "105", "5"]]), hist)], [["a", "e1rm"]], "an e1RM PR");
+  assert.deepEqual([...draftPrs(mk([["a", "65", "12"]]), hist)], [["a", "reps"]], "heavier at the same reps, lower e1RM: a rep PR");
+  assert.deepEqual([...draftPrs(mk([["a", "105", "5"], ["b", "105", "5"]]), hist)], [["a", "e1rm"]], "a repeat of the PR set isn't another PR");
+  assert.equal(draftPrs(mk([["a", "120", "5", "warmup"]]), hist).size, 0, "warm-ups never count");
+  assert.equal(draftPrs(mk([["a", "120", ""]]), hist).size, 0, "an incomplete row isn't a PR");
+  // Editing a saved workout: its own saved sets (same workout id) aren't history for it.
+  const own = [...hist, S("a", "bench_press", 105, 5, at(5, 18), { workout: "w5" })];
+  assert.deepEqual([...draftPrs(mk([["a", "105", "5"]]), own)], [["a", "e1rm"]], "edit mode ignores the workout's own sets");
+  // Only workouts before this one count: a later heavier set doesn't hide this PR.
+  const later = [...hist, S("z", "bench_press", 140, 5, at(9, 18), { workout: "new" })];
+  assert.deepEqual([...draftPrs(mk([["a", "105", "5"]]), later)], [["a", "e1rm"]]);
+  // Units: a 225 lb set beats 100 kg x 5 (about 102 kg).
+  assert.deepEqual([...draftPrs(mk([["a", "225", "5"]], { unit: "lb" }), hist)], [["a", "e1rm"]]);
+}
 console.log("workouts.js, units.js, library.js: all tests passed");
 
 // ---- merging exercises ----

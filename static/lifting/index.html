@@ -149,12 +149,10 @@
   .ex-menu button { flex: 1; }
   .ex textarea { margin: 6px 0; }
   .grid { display: grid; gap: 6px; align-items: center; }
-  .grid.live { grid-template-columns: 40px minmax(0, 1fr) 74px 60px 46px; }
-  .grid.edit { grid-template-columns: 40px minmax(0, 1fr) 78px 62px; }
+  .grid.live, .grid.edit { grid-template-columns: 40px minmax(0, 1fr) 78px 62px; }
   .ghead { font-size: 12px; color: var(--muted); font-weight: 600; text-align: center; padding: 8px 0 2px; }
   .ghead.l { text-align: left; }
   .setrow { padding: 3px 0; border-radius: 10px; }
-  .setrow.done { background: rgb(76 195 138 / .14); }
   .setno, .prev {
     background: none; border: 0; min-height: 44px; font-variant-numeric: tabular-nums;
   }
@@ -165,11 +163,14 @@
   .milestone .ic, .journey .ic { color: var(--accent); }
   .prev { color: var(--muted); font-size: 14px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .setrow input { min-height: 44px; padding: 8px 4px; text-align: center; font-size: 18px; font-variant-numeric: tabular-nums; background: var(--card2); }
-  .tick {
-    min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card2);
-    font-size: 20px; color: var(--muted);
-  }
-  .setrow.done .tick { background: var(--good); border-color: var(--good); color: #0b1a12; }
+  .restore { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 6px; }
+  .wmenu { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+  .wmenu .ghost, [data-act="wmenu"] { display: inline-flex; align-items: center; gap: 6px; }
+  .summary .sum-name { margin-top: 4px; }
+  .summary .tiles { margin-top: 12px; }
+  .sum-pr { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+  .sum-pr .ic { color: var(--warn); width: 22px; height: 22px; flex: none; }
+  .sum-pr .grow { flex: 1; min-width: 0; }
   .pr { font-size: 13px; }
   .addset { width: 100%; margin-top: 6px; min-height: 44px; border-radius: 10px; border: 0; background: var(--card); color: var(--muted); font-weight: 600; }
   .addex { margin-top: 26px; }
@@ -266,7 +267,6 @@
     background: var(--danger); color: var(--on-accent); font-size: 20px; visibility: hidden; }
   .swipe.open .trash, .swipe:has(.setrow[style*="translate"]) .trash { visibility: visible; }
   .swipe .setrow { position: relative; background: var(--bg); transition: transform .18s ease; touch-action: pan-y; }
-  .swipe .setrow.done { background: #17271f; }
 
   /* Picker: multi-select */
   .pkitem.sel { background: var(--accent-soft); border-radius: 10px; }

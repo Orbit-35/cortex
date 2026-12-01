@@ -148,7 +148,7 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
 ### D25. Logging is per workout, saved as a whole
 - **Decision:** the Log tab starts a live workout (timer from the moment you start, sets ticked off), adds a past workout (date + duration in hours/minutes, stored at local noon per D20), or edits a saved one. All three use one editor working on a draft; Save/Finish writes the workout and all its sets in one IndexedDB transaction (`putEntries`). A live draft is kept in device storage until finished.
 - **Why:** you think in workouts, not loose sets. Saving as a whole means another device never sees half a workout, and the draft survives the phone killing the app mid-session. One editor for all three modes keeps them consistent.
-- **Trade-off:** a live workout isn't visible on other devices until finished, and is lost if the phone's site data is cleared mid-workout. **Amended by D56:** the draft now reopens by itself and the browser is asked to keep the storage. Unticked sets are discarded on Finish (with a warning).
+- **Trade-off:** a live workout isn't visible on other devices until finished, and is lost if the phone's site data is cleared mid-workout. **Amended by D56:** the draft now reopens by itself and the browser is asked to keep the storage. ~~Unticked sets are discarded on Finish (with a warning).~~ **Superseded in part by D59:** no ticking; every complete set is saved.
 
 ### D26. Pre-workout sets are grouped into one workout per day, deterministically
 - **Decision:** sets without `data.workout` (logged before D25) are attached to a workout with the id `workout:legacy:<YYYY-MM-DD>`, created if missing.
@@ -186,7 +186,7 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
 - **Trade-off:** finer detail (e.g. biceps vs triceps) isn't shown yet; the data supports it later.
 
 ### D33. A PR is counted when it happened
-- **Decision:** a set counts as a PR if, at the moment it was done, it beat every earlier set of that exercise by est. 1RM or by weight at that rep count (same rule as the live 🏆, D18/`prKind`). The first-ever set of an exercise is not a PR. Recomputed from history on every load, never stored.
+- **Decision:** a set counts as a PR if, at the moment it was done, it beat every earlier set of that exercise by est. 1RM or by weight at that rep count (same rule as the live trophy, D18/`prKind`; since D59 the live trophy comes from `draftPrs`). The first-ever set of an exercise is not a PR. Recomputed from history on every load, never stored.
 - **Why:** stays correct after edits, deletes and merges, and old PRs that were later beaten still count.
 - **Trade-off:** cost grows with history (fine for thousands of sets; cache it if it ever gets slow).
 
@@ -354,6 +354,14 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
   - A refused change whose own time is broken (only old or corrupted data; `stamp()` always writes a good one) gets a fresh time on Try again, so even a broken delete can always get through. An unexpected database error on one entry refuses that entry only.
 - **Why:** a refused entry used to vanish from the outbox with only a console warning, and a refused delete was lost for good (plan and findings: `docs/plans/sync-errors.md`).
 - **Trade-off:** the reply only gains a field, so older clients keep working. Reasons are the server's field names ("recorded_at: bad date"): plain enough to report, not polished. A refused delete leaves the device hiding an entry the other devices still show, but now it's reported instead of silent. With a skewed clock, a refused edit can be "newer" than another device's real edit: this device keeps showing its own version until it's fixed or retried, and the fix then wins over that edit (last write wins, D52). A delete of an entry the server never had leaves no tombstone, so restoring an old server backup could bring it back.
+
+### D59. No ticking off sets; Finish never cancels; a cancel can be undone
+- **Decision (no ticking):** a live workout has no tick column. Every set with whole reps and a readable weight (empty = bodyweight) is saved on Finish, in every mode (`keptRows`/`isComplete` in `workouts.js`). A live set's time is when it first became complete. The greyed "last time" hints are gone; the Previous column still copies last time's set in one tap. Old drafts with `done` load fine and save their typed sets.
+- **Decision (PRs):** `draftPrs(draft, workSets)` (pure, `workouts.js`) marks PR rows while typing: each working row against earlier sets of that exercise from other workouts before this one started, plus the rows above it. Checked when a box is left (`change`), redrawing only the set-number cells so focus stays, with one buzz when a set newly becomes a PR and no toasts. After Finish, a summary inside the editor sheet (no new history step) shows time, sets, volume (or reps), and the PRs. Amends D33: the live trophy now comes from `draftPrs`; still never stored.
+- **Decision (Finish):** with nothing complete, Finish shows a toast ("Nothing logged yet", or "Add reps to your set") and no dialog: it never offers to cancel. Otherwise "Finish workout? N sets will be saved. M sets without reps won't be saved." (Keep going / Finish).
+- **Decision (Cancel):** "Cancel workout" sits behind "Workout options" at the bottom of the editor. Its question uses `ask(..., { safeRight: true })` (`core/ui.js`): "Keep going" is the filled pink button on the right, where Finish usually is, and "Cancel workout" an outlined red one on the left. A cancelled workout with anything typed is kept on the device for 24 hours (`cortex.lifting.cancelled`): the toast offers Undo (`toast(text, ms, { label, run })`), and the Log tab shows "Restore cancelled workout" (confirms first). An empty workout is not kept.
+- **Why:** the owner lost two full workouts: they logged sets without ticking them, tapped Finish, and the "No sets ticked off yet" question put "Cancel workout" exactly where Finish sits. Ticking was busywork: a set you typed is a set you did.
+- **Trade-off:** a half-typed row with reps (say, the reps typed before changing the weight) is saved if Finish is tapped then; the Finish question says how many sets will be saved. Supersedes D25's ticking and "unticked sets are discarded on Finish". A cancelled workout lives only on this device for the day, and only the latest one is kept.
 
 ## Security and hosting
 

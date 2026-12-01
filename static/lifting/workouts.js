@@ -13,7 +13,7 @@
 // Saving turns the draft back into entries (commitPlan), so a whole workout is saved
 // in one go and nothing half-edited ever syncs.
 
-import { dayKey } from "./stats.js";
+import { dayKey, prKind } from "./stats.js";
 import { toKg, showWeight, parseWeight } from "./units.js";
 
 export const WORKOUT = "_workout";
@@ -106,13 +106,13 @@ export const volumeKg = (sets) => sets.filter(isWorking).reduce((sum, s) => sum 
 
 // ---------- Drafts ----------
 
-// mode: "live" (happening now, sets are ticked off), "past" (adding a forgotten day),
+// mode: "live" (happening now), "past" (adding a forgotten day),
 // "edit" (changing a saved workout).
 export function newDraft({ id, mode, unit, start, name, duration_min = null }) {
   return { id, mode, unit, start, name, notes: "", duration_min, exercises: [] };
 }
 
-export const blankRow = (id) => ({ id, weight: "", reps: "", rpe: null, type: null, done: false, at: null });
+export const blankRow = (id) => ({ id, weight: "", reps: "", rpe: null, type: null, at: null });
 
 // A saved workout as an editable draft. `orig` remembers each set as saved, so
 // untouched sets are written back exactly as they were (including their unit).
@@ -124,7 +124,7 @@ export function draftFromWorkout(w, unit) {
       key: x.key, notes: x.notes, group: x.group || null,
       sets: x.sets.map((s) => ({
         id: s.client_id, weight: showWeight(s.value, s.unit, unit), reps: String(s.data?.reps ?? ""),
-        rpe: s.data?.rpe ?? null, type: s.data?.type ?? null, done: true, at: s.recorded_at,
+        rpe: s.data?.rpe ?? null, type: s.data?.type ?? null, at: s.recorded_at,
       })),
     })),
   };
@@ -132,9 +132,34 @@ export function draftFromWorkout(w, unit) {
 
 const validReps = (r) => { const n = Number(r); return Number.isInteger(n) && n > 0 ? n : null; };
 
-// Which rows get saved: live workouts keep ticked sets; past/edit keep any set with reps.
-export const keptRows = (draft, ex) =>
-  ex.sets.filter((r) => validReps(r.reps) && !Number.isNaN(parseWeight(r.weight)) && (draft.mode !== "live" || r.done));
+// Which rows get saved, in every mode: any set with reps and a readable weight (empty = bodyweight).
+// There's no ticking off (DESIGN D59): a set you typed is a set you did. Old drafts may still
+// carry `done`; it's ignored.
+export const isComplete = (r) => validReps(r.reps) !== null && !Number.isNaN(parseWeight(r.weight));
+export const keptRows = (draft, ex) => ex.sets.filter(isComplete);
+
+// Rows with something typed that won't be saved (a weight but no reps, say). Finish mentions them.
+export const incompleteRows = (draft) =>
+  draft.exercises.flatMap((ex) => ex.sets.filter((r) => (r.weight || r.reps) && !isComplete(r)));
+
+// Which rows of a draft are personal records, shown as a trophy while typing (D33, D59).
+// Each working row is compared with every earlier working set of that exercise from other
+// workouts before this one started, plus the rows above it in this draft. Returns a Map of
+// row id -> "e1rm" | "reps". Nothing here is stored: PRs are always worked out.
+export function draftPrs(draft, workSets) {
+  const out = new Map();
+  const asSet = (r) => ({ value: parseWeight(r.weight), unit: draft.unit, data: { reps: validReps(r.reps) }, recorded_at: r.at || draft.start });
+  for (const ex of draft.exercises) {
+    const earlier = workSets.filter((s) => s.metric === ex.key && s.data?.workout !== draft.id && s.recorded_at < draft.start);
+    for (const r of ex.sets) {
+      if (!isComplete(r) || r.type === "warmup") continue;
+      const kind = prKind(asSet(r), earlier);
+      if (kind) out.set(r.id, kind);
+      earlier.push(asSet(r));
+    }
+  }
+  return out;
+}
 
 // Turn a draft into the entries to save: the workout, its sets, and deletion markers
 // for sets that were removed. `original` is the saved workout (edit mode) or null.

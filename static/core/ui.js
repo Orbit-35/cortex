@@ -16,15 +16,19 @@ const CSS = `
 .cx-no { background: var(--card); border: 1px solid var(--line); color: var(--text); }
 .cx-yes { background: var(--accent); border: 0; color: var(--on-accent); }
 .cx-yes.cx-danger { background: var(--danger); }
+.cx-safe .cx-no { background: var(--accent); border: 0; color: var(--on-accent); }
+.cx-safe .cx-yes { background: none; border: 1px solid var(--danger); color: var(--danger); }
 .cx-toast { position: fixed; left: 50%; transform: translateX(-50%); z-index: 45; width: max-content;
   bottom: calc(var(--toast-bottom, 24px) + env(safe-area-inset-bottom));
   background: var(--card2, var(--card)); border: 1px solid var(--line); border-radius: 12px; color: var(--text);
   padding: 10px 16px; font-size: 15px; max-width: calc(100% - 32px); text-align: center; box-shadow: 0 8px 24px rgb(0 0 0 / .4); }
 .cx-toast[hidden] { display: none; }
+.cx-toast.cx-act { display: flex; align-items: center; gap: 12px; padding: 4px 6px 4px 16px; text-align: left; }
+.cx-toast button { min-height: 44px; padding: 0 12px; background: none; border: 0; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
 `;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-let root = null, toastEl = null, done = null, toastTimer = 0;
+let root = null, toastEl = null, done = null, toastTimer = 0, toastAction = null;
 
 function mount() {
   if (root) return;
@@ -44,18 +48,29 @@ function mount() {
   toastEl.className = "cx-toast";
   toastEl.setAttribute("role", "status");
   toastEl.hidden = true;
+  toastEl.addEventListener("click", (ev) => {
+    if (!ev.target.closest("button") || !toastAction) return;
+    const run = toastAction;
+    toastAction = null;
+    toastEl.hidden = true;
+    run();
+  });
   document.body.append(root, toastEl);
 }
 
-// Ask a yes/no question. Resolves true only on the right-hand (yes) button.
+// Ask a yes/no question. Resolves true only on the yes button.
 // danger: red yes-button. no: label for the safe button (say what it keeps, e.g. "Keep going").
-export function ask(title, body = "", { yes = "OK", no = "Cancel", danger = false } = {}) {
+// safeRight: the safe button is the filled one on the right, where "Finish" or "Save" usually
+// sits, and yes is an outlined button on the left. For questions that are easy to say yes to
+// by habit and costly to get wrong (cancelling a workout, DESIGN D59).
+export function ask(title, body = "", { yes = "OK", no = "Cancel", danger = false, safeRight = false } = {}) {
   mount();
   done?.(false);
-  root.innerHTML = `<div class="cx-ask-box" role="alertdialog" aria-modal="true" aria-labelledby="cx-ask-t">
+  const noBtn = `<button class="cx-no" data-a="0">${esc(no)}</button>`;
+  const yesBtn = `<button class="cx-yes${danger ? " cx-danger" : ""}" data-a="1">${esc(yes)}</button>`;
+  root.innerHTML = `<div class="cx-ask-box${safeRight ? " cx-safe" : ""}" role="alertdialog" aria-modal="true" aria-labelledby="cx-ask-t">
     <div class="cx-ask-t" id="cx-ask-t">${esc(title)}</div>${body ? `<p>${esc(body)}</p>` : ""}
-    <div class="cx-ask-btns"><button class="cx-no" data-a="0">${esc(no)}</button>
-      <button class="cx-yes${danger ? " cx-danger" : ""}" data-a="1">${esc(yes)}</button></div></div>`;
+    <div class="cx-ask-btns">${safeRight ? yesBtn + noBtn : noBtn + yesBtn}</div></div>`;
   root.hidden = false;
   root.querySelector('[data-a="0"]').focus();
   return new Promise((res) => { done = (v) => { root.hidden = true; done = null; res(v); }; });
@@ -68,9 +83,13 @@ export function cancelAsk() {
   return true;
 }
 
-export function toast(text, ms = 3200) {
+// A short message at the bottom. action: { label, run } adds a button (e.g. Undo). A later
+// toast replaces it, so an old Undo can't fire.
+export function toast(text, ms = 3200, action = null) {
   mount();
-  toastEl.textContent = text;
+  toastAction = action?.run || null;
+  toastEl.classList.toggle("cx-act", !!action);
+  toastEl.innerHTML = esc(text) + (action ? ` <button type="button">${esc(action.label)}</button>` : "");
   toastEl.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (toastEl.hidden = true), ms);

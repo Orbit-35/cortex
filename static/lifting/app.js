@@ -5,12 +5,12 @@ import * as cortex from "/core/cortex.js";
 import { ask as uiAsk, cancelAsk, noCallout, toast as uiToast } from "/core/ui.js";
 import { lineChart, chartDots } from "/core/chart.js";
 import { icon } from "/core/icons.js";
-import { e1rm, dayKey, personalRecords, prKind, sessionSeries, seriesGain } from "/lifting/stats.js";
+import { e1rm, dayKey, personalRecords, sessionSeries, seriesGain } from "/lifting/stats.js";
 import { convert, showWeight, parseWeight, fmtNum } from "/lifting/units.js";
 import { MUSCLES, resolveExercises, exerciseFor, exerciseId, newKey } from "/lifting/library.js";
 import {
   EXERCISE, isSet, isWorking, groupWorkouts, legacyPlan, defaultName, previousSets, volumeKg,
-  newDraft, blankRow, draftFromWorkout, keptRows, commitPlan, deletePlan, mergePlan,
+  newDraft, blankRow, draftFromWorkout, keptRows, incompleteRows, isComplete, draftPrs, commitPlan, deletePlan, mergePlan,
 } from "/lifting/workouts.js";
 import { GROUPS, GROUP_LABEL, groupSets, prEvents, totals, milestone, since } from "/lifting/progress.js";
 
@@ -61,7 +61,7 @@ function fmtClock(ms) {
 const ask = (title, body = "", ok = "Delete", danger = true, no = "Cancel") => uiAsk(title, body, { yes: ok, no, danger });
 
 // Shared toast (core/ui.js); its height above the bottom is set in index.html CSS.
-const toast = (text) => uiToast(text);
+const toast = (text, ms, action) => uiToast(text, ms, action);
 const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 // The live workout draft lives in this device's storage until Finish (DESIGN D25), saved on
@@ -79,6 +79,36 @@ function saveLive(draft) {
 }
 function clearLive() {
   try { localStorage.removeItem(LIVE_KEY); } catch {}
+}
+
+// A cancelled workout is kept on this device for a day, so a mistaken cancel can be undone
+// (the toast's Undo, or Restore on the Log tab). DESIGN D59.
+const CANCELLED_KEY = "cortex.lifting.cancelled";
+const KEEP_CANCELLED_MS = 24 * 3600 * 1000;
+const hasValues = (draft) => draft.exercises.some((x) => x.sets.some((r) => r.weight || r.reps));
+function loadCancelled() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CANCELLED_KEY));
+    if (c?.draft && Date.now() - c.at < KEEP_CANCELLED_MS) return c.draft;
+    if (c) localStorage.removeItem(CANCELLED_KEY); // too old: forget it
+  } catch {}
+  return null;
+}
+function keepCancelled(draft) {
+  try {
+    if (hasValues(draft)) localStorage.setItem(CANCELLED_KEY, JSON.stringify({ draft, at: Date.now() }));
+    else localStorage.removeItem(CANCELLED_KEY); // nothing typed: nothing worth bringing back
+  } catch (err) { console.warn(err); }
+}
+function restoreCancelled() {
+  const draft = loadCancelled();
+  if (!draft) { toast("That workout is no longer kept"); return; }
+  if (loadLive()) { toast("Finish or cancel the workout in progress first"); return; }
+  saveLive(draft);
+  try { localStorage.removeItem(CANCELLED_KEY); } catch {}
+  if (editor) closeEditor();
+  openEditor(draft, null);
+  toast("Workout restored");
 }
 
 // ---------- Tabs ----------
@@ -133,6 +163,11 @@ function renderLog() {
          <span class="primary sm" style="display:inline-flex;align-items:center">Resume</span>
        </button>`
     : `<button class="primary" data-act="start">Start workout</button>`;
+  const cancelled = !live && loadCancelled();
+  if (cancelled) {
+    const n = cancelled.exercises.reduce((k, x) => k + x.sets.filter((r) => r.weight || r.reps).length, 0);
+    html += `<button class="ghost accent restore" data-act="restore">${icon("rotate-ccw")} Restore cancelled workout · ${esc(plural(n, "set"))}</button>`;
+  }
   html += `<div style="margin-top:10px"><button class="secondary" data-act="past">+ Add past workout</button></div>`;
 
   if (!workouts.length) {
@@ -173,6 +208,12 @@ $("view-log").addEventListener("click", (ev) => {
   if (act === "start") startLive();
   else if (act === "resume") openEditor(loadLive(), null);
   else if (act === "past") addPast();
+  else if (act === "restore") {
+    const d = loadCancelled();
+    if (!d) { renderLog(); return; }
+    uiAsk("Restore cancelled workout?", `"${d.name}" opens again with everything you typed, so you can finish it.`, { yes: "Restore", no: "Not now" })
+      .then((yes) => { if (yes) restoreCancelled(); });
+  }
   else if (act === "open") editWorkout(b.dataset.id);
   else if (act === "more") { historyShown += 40; renderLog(); }
 });
@@ -201,7 +242,9 @@ function editWorkout(id) {
 // replace: reuse the current history step (a reload that reopens the live workout).
 function openEditor(draft, original, { replace = false } = {}) {
   if (!draft) return;
-  editor = { draft, original, dirty: false, menu: null, notes: new Set(), setMenu: null, cueEdit: null };
+  // prs: row id -> PR kind (worked out, never stored); wmenu: workout options open;
+  // summary: shown after Finish instead of the sets.
+  editor = { draft, original, dirty: false, menu: null, notes: new Set(), setMenu: null, cueEdit: null, prs: new Map(), wmenu: false, summary: null };
   history[replace ? "replaceState" : "pushState"]({ ui: "editor" }, "", location.hash);
   $("editor").hidden = false;
   $("editor").scrollTop = 0;
@@ -260,16 +303,28 @@ function changed() {
   if (editor.draft.mode === "live") saveLive(editor.draft);
 }
 
-// What a row shows greyed out when empty: the same set from last time, else the row above.
-function hintFor(xi, si) {
-  const d = editor.draft, ex = d.exercises[xi];
-  const prev = previousSets(workouts, ex.key, d.start, d.id)[si];
-  if (prev) return { weight: showWeight(prev.value, prev.unit, d.unit), reps: String(prev.data?.reps ?? "") };
-  for (let k = si - 1; k >= 0; k--) {
-    const r = ex.sets[k];
-    if (r.weight || r.reps) return { weight: r.weight, reps: r.reps };
-  }
-  return { weight: "", reps: "" };
+// The set-number cell: a trophy for a PR (D33, D59), else the label, plus the effort.
+function setNoHtml(r, label) {
+  const pr = editor.prs.has(r.id);
+  return `${pr ? icon("trophy") : esc(label)}${r.rpe != null ? `<small>@${esc(r.rpe)}</small>` : ""}`;
+}
+
+// Work out PRs again and update only the set-number cells, so the box being typed in keeps
+// focus. Buzzes when a set newly becomes a PR.
+function refreshPrs() {
+  const before = editor.prs;
+  editor.prs = draftPrs(editor.draft, workSets);
+  const fresh = [...editor.prs.keys()].some((id) => !before.has(id));
+  editor.draft.exercises.forEach((ex, xi) => {
+    const labels = setLabels(ex.sets);
+    ex.sets.forEach((r, si) => {
+      const cell = $("editor").querySelector(`[data-x="${xi}"] [data-s="${si}"] .setno`);
+      if (!cell) return;
+      cell.innerHTML = setNoHtml(r, labels[si]);
+      cell.setAttribute("aria-label", `Set ${labels[si]} options${editor.prs.has(r.id) ? ", personal record" : ""}`);
+    });
+  });
+  if (fresh && navigator.vibrate) navigator.vibrate([30, 60, 30]);
 }
 
 // Set labels: warm-ups show "W" (and aren't numbered), drop sets "D", failure "F";
@@ -300,10 +355,12 @@ function supersetInfo(exercises) {
 }
 
 function renderEditor() {
+  if (editor.summary) return renderSummary();
   const { draft: d } = editor;
   const live = d.mode === "live";
   const body = $("editor");
   const scroll = body.scrollTop;
+  editor.prs = draftPrs(d, workSets);
   const title = live ? `<span data-clock="${esc(d.start)}">${fmtClock(Date.now() - new Date(d.start))}</span>`
     : d.mode === "past" ? "Add past workout" : "Edit workout";
   const h = d.duration_min != null ? Math.floor(d.duration_min / 60) : "";
@@ -357,22 +414,20 @@ function renderEditor() {
         : def.cue ? `<button class="cue" data-act="excue">${icon("pin")} ${esc(def.cue)}</button>` : ""}
       ${showNotes ? `<textarea data-f="exnotes" rows="1" placeholder="Notes for today's ${esc(def.name)}">${esc(ex.notes)}</textarea>` : ""}
       <div class="grid ${live ? "live" : "edit"}">
-        <div class="ghead">Set</div><div class="ghead l">Previous</div><div class="ghead">${esc(d.unit)}</div><div class="ghead">Reps</div>${live ? `<div class="ghead">${icon("check", { label: "Done" })}</div>` : ""}
+        <div class="ghead">Set</div><div class="ghead l">Previous</div><div class="ghead">${esc(d.unit)}</div><div class="ghead">Reps</div>
       </div>`;
     ex.sets.forEach((r, si) => {
-      // Hints only in a live workout, where ticking an empty row uses them. Elsewhere an
-      // empty row isn't saved, so a greyed-out number would look saved when it isn't.
-      const hint = live ? hintFor(xi, si) : { weight: "", reps: "" };
+      // No ticking and no greyed-out hints (D59): what's typed is what's saved. The
+      // Previous column copies last time's set in one tap.
       const p = prev[si];
       const label = labels[si];
       html += `<div class="swipe" data-s="${si}">
         <button class="trash" data-act="delset" aria-label="Delete set" tabindex="-1">${icon("trash-2")}</button>
-        <div class="grid setrow ${live ? "live" : "edit"}${r.done && live ? " done" : ""}">
-          <button class="setno t-${r.type || "normal"}" data-act="setmenu" aria-label="Set ${label} options${r.pr ? ", personal record" : ""}">${r.pr ? icon("trophy") : label}${r.rpe != null ? `<small>@${esc(r.rpe)}</small>` : ""}</button>
+        <div class="grid setrow ${live ? "live" : "edit"}">
+          <button class="setno t-${r.type || "normal"}" data-act="setmenu" aria-label="Set ${esc(label)} options${editor.prs.has(r.id) ? ", personal record" : ""}">${setNoHtml(r, label)}</button>
           <button class="prev" data-act="useprev" ${p ? "" : "disabled"}>${p ? esc(setText(p)) : "—"}</button>
-          <input data-f="weight" inputmode="decimal" enterkeyhint="next" value="${esc(r.weight)}" placeholder="${esc(hint.weight)}" aria-label="Weight">
-          <input data-f="reps" inputmode="numeric" enterkeyhint="next" value="${esc(r.reps)}" placeholder="${esc(hint.reps)}" aria-label="Reps">
-          ${live ? `<button class="tick" data-act="tick" aria-pressed="${r.done}" aria-label="Set done">${icon("check")}</button>` : ""}
+          <input data-f="weight" inputmode="decimal" enterkeyhint="next" value="${esc(r.weight)}" aria-label="Weight">
+          <input data-f="reps" inputmode="numeric" enterkeyhint="next" value="${esc(r.reps)}" aria-label="Reps">
         </div>
       </div>`;
       if (editor.setMenu === `${xi}:${si}`) {
@@ -396,7 +451,11 @@ function renderEditor() {
   html += `<div class="addex"><button class="secondary" data-act="addex">+ Add exercises</button></div>
     <p class="muted small" style="text-align:center">Swipe a set left to delete it · tap a set's number for type, effort and order</p>
     <div style="margin-top:20px;text-align:center">
-      ${live ? `<button class="ghost danger" data-act="discard">Cancel workout</button>` : ""}
+      ${live ? (editor.wmenu
+        // Cancel sits behind "Workout options", far from Finish, and asks first (D59).
+        ? `<div class="wmenu"><button class="ghost" data-act="wmenu" aria-expanded="true">${icon("chevron-up")} Hide options</button>
+             <button class="ghost danger" data-act="discard">${icon("x")} Cancel workout</button></div>`
+        : `<button class="ghost" data-act="wmenu" aria-expanded="false">${icon("ellipsis")} Workout options</button>`) : ""}
       ${d.mode === "edit" ? `<button class="ghost danger" data-act="delete">Delete workout</button>` : ""}
     </div>
     </div></div>`;
@@ -425,9 +484,19 @@ $("editor").addEventListener("input", (ev) => {
     const mv = $("editor").querySelector('[data-f="dur_m"]').value.trim();
     d.duration_min = hv === "" && mv === "" ? null : (parseInt(hv, 10) || 0) * 60 + (parseInt(mv, 10) || 0);
   } else if (f === "weight" || f === "reps") {
-    d.exercises[xi].sets[si][f] = el.value.trim();
+    const r = d.exercises[xi].sets[si];
+    r[f] = el.value.trim();
+    // A live set's time is when it was first complete (what the tick used to record).
+    if (d.mode === "live" && !r.at && isComplete(r)) r.at = new Date().toISOString();
   }
   changed();
+});
+
+// PRs are checked when a box is left (not on every keystroke, so typing "1" on the way to
+// "105" never buzzes), and only the set-number cells are redrawn.
+$("editor").addEventListener("change", (ev) => {
+  if (!editor || editor.summary || !ev.target.matches?.('input[data-f="weight"], input[data-f="reps"]')) return;
+  refreshPrs();
 });
 
 const swap = (arr, i, j) => { [arr[i], arr[j]] = [arr[j], arr[i]]; };
@@ -463,7 +532,7 @@ $("editor").addEventListener("click", async (ev) => {
       renderEditor();
       return;
     }
-    case "settype": ex.sets[si].type = b.dataset.v || null; if (b.dataset.v === "warmup") ex.sets[si].pr = null; break;
+    case "settype": ex.sets[si].type = b.dataset.v || null; break;
     case "rpe": ex.sets[si].rpe = b.dataset.v === "" ? null : Number(b.dataset.v); break;
     case "setup": swap(ex.sets, si, si - 1); editor.setMenu = `${xi}:${si - 1}`; break;
     case "setdown": swap(ex.sets, si, si + 1); editor.setMenu = `${xi}:${si + 1}`; break;
@@ -473,10 +542,11 @@ $("editor").addEventListener("click", async (ev) => {
     case "useprev": {
       const p = previousSets(workouts, ex.key, d.start, d.id)[si];
       if (!p) return;
-      Object.assign(ex.sets[si], { weight: showWeight(p.value, p.unit, d.unit), reps: String(p.data?.reps ?? "") });
+      const r = ex.sets[si];
+      Object.assign(r, { weight: showWeight(p.value, p.unit, d.unit), reps: String(p.data?.reps ?? "") });
+      if (d.mode === "live" && !r.at && isComplete(r)) r.at = new Date().toISOString();
       break;
     }
-    case "tick": tick(xi, si); break;
     case "exmenu": editor.menu = editor.menu === xi ? null : xi; renderEditor(); return;
     case "exnote": editor.notes.add(xi); editor.menu = null; renderEditor(); return;
     case "excue": editor.cueEdit = xi; editor.menu = null; renderEditor(); return;
@@ -506,16 +576,26 @@ $("editor").addEventListener("click", async (ev) => {
     }
     case "exremove":
       {
-        const n = ex.sets.filter((r) => r.weight || r.reps || r.done).length;
+        const n = ex.sets.filter((r) => r.weight || r.reps).length;
         if (!(await ask(`Remove ${exName(ex.key)}?`, n ? `Its ${n} set${n > 1 ? "s" : ""} in this workout will be deleted too.` : "", "Remove"))) return;
       }
       d.exercises.splice(xi, 1);
       resetMenus();
       break;
-    case "discard":
-      if (!(await ask("Cancel this workout?", "Nothing from it will be saved. This can't be undone.", "Cancel workout", true, "Keep going"))) return;
+    case "wmenu": editor.wmenu = !editor.wmenu; renderEditor(); return;
+    case "discard": {
+      // "Keep going" is the filled button on the right, where Finish usually is (D59).
+      const n = d.exercises.reduce((k, x) => k + x.sets.filter((r) => r.weight || r.reps).length, 0);
+      const yes = await uiAsk("Cancel this workout?", n ? `Its ${plural(n, "set")} won't be saved. You can undo this for a day.` : "Nothing has been logged in it yet.",
+        { yes: "Cancel workout", no: "Keep going", danger: true, safeRight: true });
+      if (!yes) return;
+      keepCancelled(d);
       clearLive(); editor.dirty = false; history.back();
+      if (n) toast("Workout cancelled", 8000, { label: "Undo", run: restoreCancelled });
+      else toast("Workout cancelled");
       return;
+    }
+    case "done": history.back(); return; // closes the summary after Finish
     case "delete":
       if (!(await ask("Delete this workout?", "All of its sets are deleted too. This can't be undone.", "Delete workout"))) return;
       await cortex.putEntries(deletePlan(editor.original));
@@ -577,54 +657,82 @@ const endSwipe = () => {
 $("editor").addEventListener("pointerup", endSwipe);
 $("editor").addEventListener("pointercancel", endSwipe);
 
-// Tick a set done. Empty boxes take the greyed-out hint, so repeating last time is one tap.
-function tick(xi, si) {
-  const d = editor.draft, ex = d.exercises[xi], r = ex.sets[si];
-  if (r.done) { r.done = false; r.pr = null; return; }
-  const hint = hintFor(xi, si);
-  const weight = r.weight || hint.weight, reps = r.reps || hint.reps;
-  const w = parseWeight(weight), n = Number(reps);
-  if (Number.isNaN(w) || !Number.isInteger(n) || n < 1) { toast("Enter the weight and reps first"); return; }
-  Object.assign(r, { weight, reps, done: true, at: new Date().toISOString() });
-  if (r.type === "warmup") { r.pr = null; if (navigator.vibrate) navigator.vibrate(25); return; }
-
-  // PR check against every earlier working set of this exercise, including earlier ones today.
-  const earlier = [
-    ...workSets.filter((s) => s.metric === ex.key && s.recorded_at < r.at),
-    ...ex.sets.filter((o) => o !== r && o.done && o.type !== "warmup").map((o) => ({ value: parseWeight(o.weight), unit: d.unit, data: { reps: Number(o.reps) }, recorded_at: o.at })),
-  ];
-  const kind = prKind({ value: w, unit: d.unit, data: { reps: n }, recorded_at: r.at }, earlier);
-  r.pr = kind;
-  if (kind === "e1rm") { const step = d.unit === "kg" ? 0.5 : 1, est = convert(e1rm(convert(w, d.unit, "kg"), n), "kg", d.unit);
-    toast(`New best · est. 1RM ${fmtNum(Math.round(est / step) * step)} ${d.unit}`); }
-  else if (kind === "reps") toast(`Rep PR: heaviest ${n}-rep set yet`);
-  if (navigator.vibrate) navigator.vibrate(kind ? [30, 60, 30] : 25);
+// What a PR was, in words: "est. 1RM 245 lb" or "heaviest 3-rep set".
+function prText(r, kind, unitName) {
+  const w = parseWeight(r.weight), n = Number(r.reps);
+  if (kind === "reps") return `Heaviest ${n}-rep set yet`;
+  const step = unitName === "kg" ? 0.5 : 1;
+  const est = convert(e1rm(convert(w, unitName, "kg"), n), "kg", unitName);
+  return `New best · est. 1RM ${fmtNum(Math.round(est / step) * step)} ${unitName}`;
 }
 
 async function saveEditor() {
   const d = editor.draft;
   const total = d.exercises.reduce((n, x) => n + keptRows(d, x).length, 0);
+  const missing = incompleteRows(d).length;
   if (d.mode === "live") {
-    const unticked = d.exercises.reduce((n, x) => n + x.sets.filter((r) => !r.done && (r.weight || r.reps)).length, 0);
+    // Finish never offers to cancel: with nothing to save it just says so (D59).
     if (!total) {
-      if (await ask("No sets ticked off yet", "Finishing now saves nothing. Cancel this workout instead?", "Cancel workout", true, "Keep going")) { clearLive(); editor.dirty = false; history.back(); }
+      toast(missing ? `Add reps to ${missing === 1 ? "your set" : "your sets"} to save ${missing === 1 ? "it" : "them"}` : "Nothing logged yet: type a weight and reps first");
       return;
     }
-    if (!(await ask("Finish workout?", unticked ? `${unticked} set${unticked > 1 ? "s aren't" : " isn't"} ticked off and won't be saved.` : `${total} set${total > 1 ? "s" : ""} will be saved.`, "Finish", false))) return;
+    const body = `${plural(total, "set")} will be saved.` + (missing ? ` ${plural(missing, "set")} without reps won't be saved.` : "");
+    if (!(await ask("Finish workout?", body, "Finish", false, "Keep going"))) return;
   } else if (!total) {
     toast("Add at least one set with reps");
     return;
   }
+  const prs = d.mode === "live" ? draftPrs(d, workSets) : null;
   try {
     await cortex.putEntries(commitPlan(d, editor.original, new Date()));
   } catch (err) {
     toast("Couldn't save: " + err.message);
     return;
   }
-  if (d.mode === "live") clearLive();
   editor.dirty = false;
-  history.back();
-  toast(d.mode === "edit" ? "Workout updated" : `Workout saved · ${plural(total, "set")}`);
+  if (d.mode !== "live") {
+    history.back();
+    toast(d.mode === "edit" ? "Workout updated" : `Workout saved · ${plural(total, "set")}`);
+    return;
+  }
+  clearLive();
+  // A short summary inside the same sheet (no new history step); Done or Back closes it.
+  const kept = d.exercises.flatMap((x) => keptRows(d, x).map((r) => ({ key: x.key, r })));
+  const work = kept.filter(({ r }) => r.type !== "warmup");
+  const volKg = work.reduce((s, { r }) => s + convert(parseWeight(r.weight) || 0, d.unit, "kg") * Number(r.reps), 0);
+  editor.summary = {
+    name: d.name.trim() || "Workout",
+    minutes: Math.max(0, Math.round((Date.now() - new Date(d.start)) / 60000)),
+    sets: kept.length,
+    volume: Math.round(convert(volKg, "kg", unit)),
+    reps: work.reduce((s, { r }) => s + Number(r.reps), 0),
+    prs: kept.filter(({ r }) => prs.has(r.id)).map(({ key, r }) => ({ name: exName(key), set: `${r.weight ? `${r.weight} ${d.unit} × ` : ""}${r.reps}${r.weight ? "" : " reps"}`, text: prText(r, prs.get(r.id), d.unit) })),
+  };
+  renderSummary();
+  if (navigator.vibrate) navigator.vibrate(prs.size ? [30, 60, 30] : 25);
+}
+
+function renderSummary() {
+  const s = editor.summary;
+  const tile = (v, label) => `<div class="tile"><div class="k">${esc(label)}</div><div class="v">${esc(v)}</div></div>`;
+  $("editor").innerHTML = `<div class="wrap summary">
+    <div class="sheet-top">
+      <button class="back" data-act="done" aria-label="Close">${icon("x")}</button>
+      <div class="title">Workout saved</div>
+      <button class="primary sm" data-act="done">Done</button>
+    </div>
+    <div class="sheet-body">
+      <h2 class="sum-name">${esc(s.name)}</h2>
+      <div class="tiles">
+        ${tile(fmtDuration(s.minutes) || "0m", "Time")}
+        ${tile(s.sets.toLocaleString(), s.sets === 1 ? "Set" : "Sets")}
+        ${s.volume ? tile(`${s.volume.toLocaleString()} ${unit}`, "Volume") : tile(s.reps.toLocaleString(), "Reps")}
+        ${tile(s.prs.length.toLocaleString(), s.prs.length === 1 ? "PR" : "PRs")}
+      </div>
+      ${s.prs.length ? `<h2>Personal records</h2>${s.prs.map((p) => `<div class="card sum-pr">${icon("trophy")}<div class="grow"><b>${esc(p.name)}</b> · ${esc(p.set)}<div class="muted small">${esc(p.text)}</div></div></div>`).join("")}` : ""}
+      <button class="primary" data-act="done" style="margin-top:20px">Done</button>
+    </div></div>`;
+  $("editor").scrollTop = 0;
 }
 
 // ---------- Exercise picker ----------

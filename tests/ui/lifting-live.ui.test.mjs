@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { useApp } from "./lib/harness.mjs";
+import { finishWorkout } from "./lib/flows.mjs";
 
 const app = useApp();
 const W = (s) => `#editor [data-s="${s}"] input[data-f="weight"]`;
@@ -64,11 +65,7 @@ test("closing the app mid-workout loses nothing, and the workout reopens by itse
   await page.waitFor('[data-act="resume"]');
   await page.click('[data-act="resume"]');
   await page.waitFor(W(1));
-  for (const s of [0, 1]) await page.click(`#editor [data-s="${s}"] [data-act="tick"]`);
-  await page.click('#editor [data-act="save"]');
-  await page.waitFor(".cx-ask-box");
-  await page.click(".cx-yes");
-  await page.waitFor(() => document.getElementById("editor").hidden);
+  await finishWorkout(page);
   const sets = (await page.cortex("listEntries", { module: "lifting", limit: 100 })).filter((e) => e.metric === "bench_press");
   assert.deepEqual(sets.map((e) => [e.value, e.data.reps]).sort(), [[100, 5], [105, 4]], "both sets saved with their final values");
   assert.equal(await page.eval(() => localStorage.getItem("cortex.lifting.live")), null, "draft cleared after Finish");

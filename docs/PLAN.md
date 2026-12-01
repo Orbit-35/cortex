@@ -53,7 +53,7 @@ Effort: S = under an hour or two, M = about half a day, L = a day or more.
 Planned with the owner for the next session. Today a server-refused entry disappears from the outbox with only a console warning, and a refused delete is lost for good. Plan and findings: [plans/sync-errors.md](plans/sync-errors.md).
 
 ### Stage 3: lifting editor (M–L each)
-5. No ticking. PRs show as a trophy while typing, and a summary appears after Finish (**push first**).
+5. No ticking. PRs show as a trophy while typing, and a summary appears after Finish. **Done (DESIGN D59)**, together with a safer Cancel: Finish never offers to cancel, Cancel sits behind "Workout options", and a cancelled workout can be undone for a day.
 6. The ••• button opens a small popup menu.
 7. Hold and drag to reorder exercises (**push first**). This empties the CLAUDE.md queue.
 
