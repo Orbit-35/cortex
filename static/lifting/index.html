@@ -158,6 +158,7 @@
   }
   .setno { font-weight: 700; color: var(--muted); }
   .setno .ic, .hist .line .ic { color: var(--warn); }
+  .setno > * { pointer-events: none; } /* a tap lands on the button even while its trophy is redrawn */
   .pr-tag { color: var(--warn); white-space: nowrap; }
   .trash .ic { width: 22px; height: 22px; }
   .milestone .ic, .journey .ic { color: var(--accent); }

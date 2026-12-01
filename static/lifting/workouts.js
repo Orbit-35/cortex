@@ -13,7 +13,7 @@
 // Saving turns the draft back into entries (commitPlan), so a whole workout is saved
 // in one go and nothing half-edited ever syncs.
 
-import { dayKey, prKind } from "./stats.js";
+import { dayKey, prEvents } from "./stats.js";
 import { toKg, showWeight, parseWeight } from "./units.js";
 
 export const WORKOUT = "_workout";
@@ -143,22 +143,18 @@ export const incompleteRows = (draft) =>
   draft.exercises.flatMap((ex) => ex.sets.filter((r) => (r.weight || r.reps) && !isComplete(r)));
 
 // Which rows of a draft are personal records, shown as a trophy while typing (D33, D59).
-// Each working row is compared with every earlier working set of that exercise from other
-// workouts before this one started, plus the rows above it in this draft. Returns a Map of
-// row id -> "e1rm" | "reps". Nothing here is stored: PRs are always worked out.
-export function draftPrs(draft, workSets) {
-  const out = new Map();
-  const asSet = (r) => ({ value: parseWeight(r.weight), unit: draft.unit, data: { reps: validReps(r.reps) }, recorded_at: r.at || draft.start });
-  for (const ex of draft.exercises) {
-    const earlier = workSets.filter((s) => s.metric === ex.key && s.data?.workout !== draft.id && s.recorded_at < draft.start);
-    for (const r of ex.sets) {
-      if (!isComplete(r) || r.type === "warmup") continue;
-      const kind = prKind(asSet(r), earlier);
-      if (kind) out.set(r.id, kind);
-      earlier.push(asSet(r));
-    }
-  }
-  return out;
+// Worked out from exactly what Save/Finish would store (commitPlan: the same times, order
+// and set numbers) with the same prEvents the Log cards use, so the trophies in the editor,
+// the Finish summary and the Log card always agree. `workSets` are the saved working sets
+// (other workouts' sets count; this workout's saved copies are replaced by the draft).
+// Returns a Map of row id -> "e1rm" | "reps". Nothing here is stored.
+export function draftPrs(draft, workSets, original = null, now = new Date()) {
+  const planned = commitPlan(draft, original, now).filter((e) => isSet(e) && !e.deleted_at && isWorking(e));
+  if (!planned.length) return new Map();
+  const keys = new Set(planned.map((e) => e.metric));
+  const others = workSets.filter((s) => keys.has(s.metric) && s.data?.workout !== draft.id);
+  const mine = new Set(planned.map((e) => e.client_id));
+  return new Map([...prEvents([...others, ...planned])].filter(([id]) => mine.has(id)));
 }
 
 // Turn a draft into the entries to save: the workout, its sets, and deletion markers
