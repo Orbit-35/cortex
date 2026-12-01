@@ -94,19 +94,22 @@ function loadCancelled() {
   } catch {}
   return null;
 }
+// Only one cancelled workout is kept: the latest one with anything typed. Cancelling an empty
+// workout keeps the earlier one (the cancel question says when a new one replaces it).
 function keepCancelled(draft) {
   try {
     if (hasValues(draft)) localStorage.setItem(CANCELLED_KEY, JSON.stringify({ draft, at: Date.now() }));
-    else localStorage.removeItem(CANCELLED_KEY); // nothing typed: nothing worth bringing back
   } catch (err) { console.warn(err); }
 }
 function restoreCancelled() {
   const draft = loadCancelled();
   if (!draft) { toast("That workout is no longer kept"); return; }
   if (loadLive()) { toast("Finish or cancel the workout in progress first"); return; }
+  // Another workout open in the editor (an edit of a saved one): don't drop it unasked.
+  if (editor && editor.draft.id !== draft.id) { toast("Close this workout first, then tap Restore on the Log tab"); return; }
   saveLive(draft);
   try { localStorage.removeItem(CANCELLED_KEY); } catch {}
-  if (editor) closeEditor();
+  if (editor) closeEditor(); // the cancelled workout itself, still closing
   openEditor(draft, null);
   toast("Workout restored");
 }
@@ -309,15 +312,17 @@ function setNoHtml(r, label) {
   return `${pr ? icon("trophy") : esc(label)}${r.rpe != null ? `<small>@${esc(r.rpe)}</small>` : ""}`;
 }
 
-// Work out PRs again and update only the set-number cells, so the box being typed in keeps
-// focus. Buzzes when a set newly becomes a PR.
+// Work out PRs again and update only the set-number cells whose trophy changed, so the box
+// being typed in keeps focus and a tap on another set's number isn't swallowed by its cell
+// being redrawn mid-tap. Buzzes when a set newly becomes a PR.
 function refreshPrs() {
   const before = editor.prs;
-  editor.prs = draftPrs(editor.draft, workSets);
+  editor.prs = draftPrs(editor.draft, workSets, editor.original);
   const fresh = [...editor.prs.keys()].some((id) => !before.has(id));
   editor.draft.exercises.forEach((ex, xi) => {
     const labels = setLabels(ex.sets);
     ex.sets.forEach((r, si) => {
+      if (before.has(r.id) === editor.prs.has(r.id)) return;
       const cell = $("editor").querySelector(`[data-x="${xi}"] [data-s="${si}"] .setno`);
       if (!cell) return;
       cell.innerHTML = setNoHtml(r, labels[si]);
@@ -360,7 +365,7 @@ function renderEditor() {
   const live = d.mode === "live";
   const body = $("editor");
   const scroll = body.scrollTop;
-  editor.prs = draftPrs(d, workSets);
+  editor.prs = draftPrs(d, workSets, editor.original);
   const title = live ? `<span data-clock="${esc(d.start)}">${fmtClock(Date.now() - new Date(d.start))}</span>`
     : d.mode === "past" ? "Add past workout" : "Edit workout";
   const h = d.duration_min != null ? Math.floor(d.duration_min / 60) : "";
@@ -586,7 +591,8 @@ $("editor").addEventListener("click", async (ev) => {
     case "discard": {
       // "Keep going" is the filled button on the right, where Finish usually is (D59).
       const n = d.exercises.reduce((k, x) => k + x.sets.filter((r) => r.weight || r.reps).length, 0);
-      const yes = await uiAsk("Cancel this workout?", n ? `Its ${plural(n, "set")} won't be saved. You can undo this for a day.` : "Nothing has been logged in it yet.",
+      const replaces = n && loadCancelled() ? " It replaces the cancelled workout you can still restore." : "";
+      const yes = await uiAsk("Cancel this workout?", n ? `Its ${plural(n, "set")} won't be saved. You can undo this for a day.${replaces}` : "Nothing has been logged in it yet.",
         { yes: "Cancel workout", no: "Keep going", danger: true, safeRight: true });
       if (!yes) return;
       keepCancelled(d);
@@ -682,20 +688,24 @@ async function saveEditor() {
     toast("Add at least one set with reps");
     return;
   }
-  const prs = d.mode === "live" ? draftPrs(d, workSets) : null;
+  const now = new Date();
+  const prs = draftPrs(d, workSets, editor.original, now);
   try {
-    await cortex.putEntries(commitPlan(d, editor.original, new Date()));
+    await cortex.putEntries(commitPlan(d, editor.original, now));
   } catch (err) {
     toast("Couldn't save: " + err.message);
     return;
   }
+  // Saved. Clear the live draft first: a back gesture during the save may already have
+  // closed the editor (editor is then null), and the draft must not reopen as unfinished.
+  if (d.mode === "live") clearLive();
+  if (!editor || editor.draft !== d) { toast(d.mode === "edit" ? "Workout updated" : `Workout saved · ${plural(total, "set")}`); return; }
   editor.dirty = false;
   if (d.mode !== "live") {
     history.back();
     toast(d.mode === "edit" ? "Workout updated" : `Workout saved · ${plural(total, "set")}`);
     return;
   }
-  clearLive();
   // A short summary inside the same sheet (no new history step); Done or Back closes it.
   const kept = d.exercises.flatMap((x) => keptRows(d, x).map((r) => ({ key: x.key, r })));
   const work = kept.filter(({ r }) => r.type !== "warmup");

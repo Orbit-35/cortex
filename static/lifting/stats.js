@@ -72,6 +72,26 @@ export function prKind(newSet, previous) {
   return null;
 }
 
+// Every set that was a PR when it was done, by set id: "e1rm" or "reps" (D33).
+// Walks each exercise's sets oldest first, comparing each against everything before it.
+// The Log cards and the workout editor's trophies (D59) both come from here, so they agree.
+export function prEvents(sets) {
+  const byKey = new Map();
+  for (const s of sets) {
+    if (!byKey.has(s.metric)) byKey.set(s.metric, []);
+    byKey.get(s.metric).push(s);
+  }
+  const events = new Map();
+  for (const list of byKey.values()) {
+    list.sort(byTime);
+    for (let i = 1; i < list.length; i++) {
+      const kind = prKind(list[i], list.slice(0, i));
+      if (kind) events.set(list[i].client_id, kind);
+    }
+  }
+  return events;
+}
+
 // One row per training day for an exercise, oldest first: best estimated 1RM, heaviest
 // weight, and total volume (weight × reps), all in kg, plus the most reps in one set with
 // no added weight (bodyweight sets; a weighted day's 5 reps isn't a bodyweight drop). Feeds

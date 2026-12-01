@@ -189,3 +189,56 @@ test("a cancelled workout is kept for a day, then forgotten; an empty one isn't 
   assert.equal(await page.count(".cx-toast button"), 0, "no Undo for an empty workout");
   assert.equal(await page.count('[data-act="restore"]'), 0);
 });
+
+test("cancelling an empty workout keeps the earlier cancelled one; a second real cancel says it replaces it", async () => {
+  const page = await app.device();
+  await startBench(page);
+  await page.type(W(0), "100");
+  await page.type(R(0), "5");
+  const cancel = async () => {
+    await page.click('#editor [data-act="wmenu"]');
+    await page.click('#editor [data-act="discard"]');
+    await page.waitFor(".cx-ask-box");
+  };
+  await cancel();
+  assert.doesNotMatch(await page.text(".cx-ask-box"), /replaces/, "nothing to replace yet");
+  await page.click(".cx-yes");
+  await page.waitFor('[data-act="restore"]');
+
+  // Start over, then give up on the new one with nothing typed: the first is still there.
+  await page.click('[data-act="start"]');
+  await page.waitFor("#editor");
+  await cancel();
+  await page.click(".cx-yes");
+  await page.waitFor('[data-act="restore"]');
+  assert.match(await page.text('[data-act="restore"]'), /1 set/, "the earlier cancelled workout is still offered");
+
+  // A new workout with sets: the question says it replaces the kept one.
+  await page.click('[data-act="start"]');
+  await page.waitFor("#editor");
+  await page.click('[data-act="addex"]');
+  await page.waitFor("#picker .pkitem");
+  await page.click('.pkitem[data-key="squat"]');
+  await page.click('[data-act="pkadd"]');
+  await page.waitFor(W(0));
+  await page.type(W(0), "200");
+  await page.type(R(0), "3");
+  await cancel();
+  assert.match(await page.text(".cx-ask-box"), /replaces the cancelled workout/);
+  await page.click(".cx-no");
+});
+
+test("tapping a trophy right after typing in another box opens that set's menu", async () => {
+  const page = await app.device();
+  await startBench(page);
+  await page.type(W(0), "400"); // heavier than anything saved by earlier tests
+  await page.type(R(0), "5");
+  await page.key("Enter");
+  await page.waitFor('#editor [data-s="0"] .setno svg');
+  await page.click('#editor [data-act="addset"]');
+  await page.waitFor(W(1));
+  await page.type(W(1), "100"); // focused and edited: leaving it fires change
+  await page.tap('#editor [data-x="0"] [data-s="0"] .setno svg');
+  await page.waitFor("#editor .setmenu");
+  assert.equal(await page.count("#editor .setmenu"), 1, "the menu opened");
+});

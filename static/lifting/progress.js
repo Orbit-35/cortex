@@ -1,7 +1,6 @@
 // Progress overview maths: pure functions, no DOM (tested by tests/progress.test.mjs).
 // Weights in and out are kg; the page converts for display.
 
-import { prKind, byTime } from "./stats.js";
 import { toKg } from "./units.js";
 
 // The radar chart and split use six broad groups; exercises are tagged with finer muscles.
@@ -32,24 +31,9 @@ export function groupSets(sets, exerciseOf) {
   return out;
 }
 
-// Every set that was a PR when it was done, by set id: "e1rm" or "reps".
-// Walks each exercise's sets oldest first, comparing each against everything before it.
-export function prEvents(sets) {
-  const byKey = new Map();
-  for (const s of sets) {
-    if (!byKey.has(s.metric)) byKey.set(s.metric, []);
-    byKey.get(s.metric).push(s);
-  }
-  const events = new Map();
-  for (const list of byKey.values()) {
-    list.sort(byTime);
-    for (let i = 1; i < list.length; i++) {
-      const kind = prKind(list[i], list.slice(0, i));
-      if (kind) events.set(list[i].client_id, kind);
-    }
-  }
-  return events;
-}
+// prEvents lives in stats.js since D59 (the workout editor uses it too); re-exported here
+// so existing imports keep working.
+export { prEvents } from "./stats.js";
 
 // Lifetime totals. `workouts` are grouped workouts (workouts.js).
 export function totals(workouts) {
