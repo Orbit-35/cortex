@@ -137,7 +137,7 @@ test("Try again while offline keeps the error and its reason", async () => {
   await page.click("#sync .syncbad");
   await page.waitFor(".cx-ask-box");
   await page.clickText("Try again", ".cx-ask-box button");
-  await page.waitFor(() => /Couldn't reach your PC/.test(document.querySelector(".cx-toast")?.innerText || ""));
+  await page.waitFor(() => /Couldn't reach the server/.test(document.querySelector(".cx-toast")?.innerText || ""));
   assert.equal((await page.cortex("getStatus")).rejected, 1, "still counted");
   assert.match((await page.cortex("listRejected"))[0].reason, /bad date/, "reason kept");
   assert.equal(await page.text("#sync"), "1 not synced");
@@ -193,7 +193,7 @@ test("the pill shows 'N not synced'; tapping it explains and offers Try again", 
     await page.click("#sync .syncbad");
     await page.waitFor(".cx-ask-box");
     const box = await page.text(".cx-ask-box");
-    assert.match(box, /1 change not saved on your PC/);
+    assert.match(box, /1 change not saved on the server/);
     assert.match(box, /recorded_at: bad date/);
     assert.match(box, /still on this phone/);
     await page.shot(`sync-bad-dialog-${size}`);

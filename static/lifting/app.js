@@ -1320,11 +1320,30 @@ $("settings").addEventListener("click", async (ev) => {
 
 // ---------- Data loading ----------
 
+// Why syncing fails (D60): a short label for the pill, and what the tap explains.
+const SAFE = "Your changes are safe on this phone and will sync as soon as it can.";
+const PROBLEMS = {
+  offline: ["offline", "No connection", `This phone is offline. ${SAFE}`],
+  unreachable: ["can't connect", "Can't reach the Cortex server", `Is Tailscale on? Turn it on in the Tailscale app, then come back here. ${SAFE}`],
+  timeout: ["no answer", "The server isn't answering", `Is the computer running Cortex on and awake? ${SAFE}`],
+  "server-down": ["server off", "Cortex isn't running", `The server's computer is on, but Cortex isn't running on it. Start it there. ${SAFE}`],
+  "server-error": ["server error", "The server had a problem", `It answered with an error{status}. ${SAFE}`],
+  other: ["not syncing", "Sync isn't working", `Something went wrong while syncing. ${SAFE}`],
+};
+const isAndroid = /Android/i.test(navigator.userAgent);
+// Opens the Tailscale app from Chrome on Android (a tap is needed, which the dialog gives).
+const TAILSCALE = "intent://navigate#Intent;scheme=tailscale;package=com.tailscale.ipn;end";
+
 async function showSync() {
-  const { pending, rejected, online } = await cortex.getStatus();
+  const { pending, rejected, online, problem } = await cortex.getStatus();
   const el = $("sync");
   // Refused by the server (D58) beats everything else: it won't fix itself, so it's a button.
   if (rejected > 0) { el.innerHTML = `<button class="syncbad" data-act="syncbad">${rejected} not synced</button>`; el.className = "sync bad"; }
+  // Sync keeps failing (D60): one failure can be a blip, two in a row is a problem.
+  else if (problem?.fails >= 2) {
+    el.innerHTML = `<button class="syncbad" data-act="syncprob">${(PROBLEMS[problem.kind] || PROBLEMS.other)[0]}</button>`;
+    el.className = "sync bad";
+  }
   else if (pending > 0) { el.textContent = `${pending} pending`; el.className = "sync pending"; }
   else if (online) { el.textContent = "synced"; el.className = "sync ok"; }
   else { el.textContent = online === false ? "offline" : ""; el.className = "sync"; }
@@ -1337,14 +1356,32 @@ $("sync").addEventListener("click", async (ev) => {
   if (!list.length) { showSync(); return; }
   const n = list.length, what = n === 1 ? "1 change" : `${n} changes`;
   const reasons = [...new Set(list.map((r) => r.reason))].slice(0, 3).join("; ");
-  const again = await ask(`${what} not saved on your PC`,
-    `Your PC refused ${n === 1 ? "it" : "them"} (${reasons}). ${n === 1 ? "It's" : "They're"} still on this phone. ` +
+  const again = await ask(`${what} not saved on the server`,
+    `The server refused ${n === 1 ? "it" : "them"} (${reasons}). ${n === 1 ? "It's" : "They're"} still on this phone. ` +
     `Try again sends ${n === 1 ? "it" : "them"} once more; if that fails too, the app needs a fix.`,
     "Try again", false, "Close");
   if (!again) return;
   const ok = await cortex.retryRejected();
   const { rejected } = await cortex.getStatus();
-  toast(!ok ? "Couldn't reach your PC. Try again when you're online." : rejected ? `Still refused: ${plural(rejected, "change")}` : "All synced");
+  toast(!ok ? "Couldn't reach the server. Try again when you're online." : rejected ? `Still refused: ${plural(rejected, "change")}` : "All synced");
+  showSync();
+});
+
+// Tapping the sync problem: what's wrong in plain words, and the one thing to do about it.
+$("sync").addEventListener("click", async (ev) => {
+  if (!ev.target.closest("[data-act=syncprob]")) return;
+  const { problem, pending } = await cortex.getStatus();
+  if (!problem) { showSync(); return; }
+  const [, title, text] = PROBLEMS[problem.kind] || PROBLEMS.other;
+  const body = text.replace("{status}", problem.status ? ` (${problem.status})` : "") +
+    (pending ? ` Waiting to sync: ${plural(pending, "change")}.` : "");
+  const tailscale = problem.kind === "unreachable" && isAndroid;
+  const yes = await uiAsk(title, body, { yes: tailscale ? "Open Tailscale" : "Try again", no: "Close" });
+  if (!yes) return;
+  // Coming back from Tailscale brings the app to the front, which syncs by itself.
+  if (tailscale) { location.href = TAILSCALE; return; }
+  const ok = await cortex.sync();
+  toast(ok ? "All synced" : "Still can't sync. Your changes are safe on this phone.");
   showSync();
 });
 

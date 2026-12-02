@@ -11,7 +11,7 @@ import { checkEntry, isIsoTime } from "./check.js";
 
 const DB_NAME = "cortex";
 const DB_VERSION = 1;
-const SYNC_TIMEOUT_MS = 10000;
+let syncTimeoutMs = 10000;
 const SYNC_BATCH = 500; // outbox entries per request (the server takes at most 2000)
 const RETRY_MS = 20000;
 
@@ -20,11 +20,13 @@ let dbPromise = null;
 let syncing = null; // the in-flight sync promise, if any
 let syncAgain = false; // something changed while a sync was in flight
 let lastSyncOk = null; // null = not tried yet
+let problem = null; // why syncing fails, while it does: { kind, status, fails, since } (D60)
 let autoSync = false;
 const listeners = new Set();
 
 export function configure(options = {}) {
   if (options.apiBase !== undefined) apiBase = options.apiBase.replace(/\/$/, "");
+  if (options.syncTimeoutMs !== undefined) syncTimeoutMs = options.syncTimeoutMs; // tests
 }
 
 // ---------- IndexedDB plumbing ----------
@@ -191,7 +193,25 @@ export async function getStatus() {
     done(t.objectStore("outbox").count()),
     done(t.objectStore("meta").get("rejected")),
   ]);
-  return { pending, rejected: Object.keys(rejected || {}).length, online: lastSyncOk, syncing: !!syncing };
+  return { pending, rejected: Object.keys(rejected || {}).length, online: lastSyncOk, syncing: !!syncing, problem };
+}
+
+// Why a sync failed, as one kind the page can explain (DESIGN D60). Pure, so it's unit-tested.
+//   offline      the device has no connection at all
+//   unreachable  the request couldn't get out: on the phone this is almost always Tailscale
+//                being off (the server's name only resolves with it on)
+//   timeout      nothing answered in time: the server's computer is asleep or off
+//   server-down  the gateway answered but Cortex behind it isn't running (502/503/504)
+//   server-error the server answered with another error (a bug)
+//   other        anything else (e.g. a bad reply or a local storage error)
+// net: the request itself failed (fetch threw), as opposed to our own code after the answer.
+// timedOut: our timer cut it off.
+export function syncProblemKind({ net = false, timedOut = false, status = 0, online = true } = {}) {
+  if (status === 502 || status === 503 || status === 504) return "server-down";
+  if (status) return "server-error";
+  if (!net) return "other";
+  if (online === false) return "offline";
+  return timedOut ? "timeout" : "unreachable";
 }
 
 // What the server refused: [{ client_id, reason, at, entry }], newest first.
@@ -248,7 +268,12 @@ function changed() {
 export function sync() {
   if (syncing) { syncAgain = true; return syncing; }
   syncing = syncOnce()
-    .then((more) => { if (more) syncAgain = true; return true; }, (err) => { console.debug("Cortex sync failed:", err.message); return false; })
+    .then((more) => { if (more) syncAgain = true; problem = null; return true; }, (err) => {
+      console.debug("Cortex sync failed:", err.message);
+      const kind = syncProblemKind({ net: err.net, timedOut: err.timedOut, status: err.status, online: globalThis.navigator?.onLine });
+      problem = { kind, status: err.status || null, fails: (problem?.fails || 0) + 1, since: problem?.since || nowIso() };
+      return false;
+    })
     .then((ok) => {
       lastSyncOk = ok;
       syncing = null;
@@ -271,20 +296,22 @@ async function syncOnce() {
   // A big outbox goes up in parts; sync() runs again straight away for the rest.
   const batch = queued.slice(0, SYNC_BATCH), more = queued.length > SYNC_BATCH;
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), SYNC_TIMEOUT_MS);
+  const timer = setTimeout(() => abort.abort(), syncTimeoutMs);
   let reply;
   try {
+    // Only a failure of the request itself counts as a network problem (D60).
     const res = await fetch(`${apiBase}/api/sync`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ since: cursor || 0, entries: batch }),
       signal: abort.signal,
-    });
-    if (!res.ok) throw new Error(`Server said ${res.status}`);
+    }).catch((err) => { throw Object.assign(err, { net: true, timedOut: abort.signal.aborted }); });
+    if (!res.ok) throw Object.assign(new Error(`Server said ${res.status}`), { status: res.status });
     reply = await res.json();
   } finally {
     clearTimeout(timer);
   }
+  if (!Array.isArray(reply?.entries)) throw new Error("The server's reply has no entries");
   const refused = new Set(reply.rejected || []);
   if (refused.size) console.warn("Cortex: server rejected entries", reply.rejected_reasons || reply.rejected);
 
