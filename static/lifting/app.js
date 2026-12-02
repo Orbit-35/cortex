@@ -375,7 +375,7 @@ function renderEditor() {
   let html = `<div class="wrap">
     <div class="sheet-top">
       <button class="back" data-act="close" aria-label="Back">${icon("chevron-left")}</button>
-      <div class="title">${title}</div>
+      <div class="title">${title}<span id="edsync">${syncDot()}</span></div>
       <button class="primary sm" data-act="save">${live ? "Finish" : "Save"}</button>
     </div>
     <div class="sheet-body">
@@ -528,6 +528,8 @@ $("editor").addEventListener("click", async (ev) => {
   switch (act) {
     case "close": history.back(); return;
     case "save": await saveEditor(); return;
+    case "syncbad": explainRejected(); return;
+    case "syncprob": explainProblem(); return;
     case "addex": openPicker(); return;
     case "addset": ex.sets.push(blankRow(cortex.newId())); break;
     case "exinfo": openExercise(ex.key); return;
@@ -1334,8 +1336,17 @@ const isAndroid = /Android/i.test(navigator.userAgent);
 // Opens the Tailscale app from Chrome on Android (a tap is needed, which the dialog gives).
 const TAILSCALE = "intent://navigate#Intent;scheme=tailscale;package=com.tailscale.ipn;end";
 
+// The editor covers the top bar, so a red pill also shows as a dot next to the workout
+// timer (D60). Tapping it explains, like the pill. syncAlert: the pill's act, or null.
+let syncAlert = null;
+const syncDot = () => syncAlert
+  ? `<button class="edsync" data-act="${syncAlert}" aria-label="Not syncing: tap for details"><i></i></button>` : "";
+
 async function showSync() {
   const { pending, rejected, online, problem } = await cortex.getStatus();
+  syncAlert = rejected > 0 ? "syncbad" : problem?.fails >= 2 ? "syncprob" : null;
+  const dot = document.getElementById("edsync");
+  if (dot) dot.innerHTML = syncDot();
   const el = $("sync");
   // Refused by the server (D58) beats everything else: it won't fix itself, so it's a button.
   if (rejected > 0) { el.innerHTML = `<button class="syncbad" data-act="syncbad">${rejected} not synced</button>`; el.className = "sync bad"; }
@@ -1349,9 +1360,14 @@ async function showSync() {
   else { el.textContent = online === false ? "offline" : ""; el.className = "sync"; }
 }
 
+$("sync").addEventListener("click", (ev) => {
+  const act = ev.target.closest("[data-act]")?.dataset.act;
+  if (act === "syncbad") explainRejected();
+  if (act === "syncprob") explainProblem();
+});
+
 // Tapping "N not synced": say what happened in plain words and offer to try again.
-$("sync").addEventListener("click", async (ev) => {
-  if (!ev.target.closest("[data-act=syncbad]")) return;
+async function explainRejected() {
   const list = await cortex.listRejected();
   if (!list.length) { showSync(); return; }
   const n = list.length, what = n === 1 ? "1 change" : `${n} changes`;
@@ -1365,11 +1381,10 @@ $("sync").addEventListener("click", async (ev) => {
   const { rejected } = await cortex.getStatus();
   toast(!ok ? "Couldn't reach the server. Try again when you're online." : rejected ? `Still refused: ${plural(rejected, "change")}` : "All synced");
   showSync();
-});
+}
 
 // Tapping the sync problem: what's wrong in plain words, and the one thing to do about it.
-$("sync").addEventListener("click", async (ev) => {
-  if (!ev.target.closest("[data-act=syncprob]")) return;
+async function explainProblem() {
   const { problem, pending } = await cortex.getStatus();
   if (!problem) { showSync(); return; }
   const [, title, text] = PROBLEMS[problem.kind] || PROBLEMS.other;
@@ -1383,7 +1398,7 @@ $("sync").addEventListener("click", async (ev) => {
   const ok = await cortex.sync();
   toast(ok ? "All synced" : "Still can't sync. Your changes are safe on this phone.");
   showSync();
-});
+}
 
 let migrationFailed = false; // tried once this page load and refused: don't retry on every refresh
 let migrating = false;

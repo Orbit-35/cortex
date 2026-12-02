@@ -174,6 +174,37 @@ test("a refused change still beats a sync problem on the pill", async () => {
   page.offline = false;
 });
 
+test("during a workout the top bar is covered, so a red dot by the timer shows the problem", async () => {
+  const page = await device();
+  await page.click('[data-act="start"]');
+  await page.waitFor("#editor .sheet-top");
+  assert.equal(await page.count("#editor .edsync"), 0, "no dot while syncing works");
+  await breakSync(page, "502");
+  page.offline = true;
+  await page.syncIdle();
+  assert.equal(await page.count("#editor .edsync"), 0, "one failure is still a blip");
+  await page.syncIdle();
+  await page.waitFor("#editor .edsync");
+  const box = await page.eval(() => {
+    const r = document.querySelector("#editor .edsync").getBoundingClientRect();
+    const f = document.querySelector('#editor [data-act="save"]').getBoundingClientRect();
+    return { w: r.width, h: r.height, gap: f.left - r.right };
+  });
+  assert.ok(box.w >= 28 && box.h >= 44, `big enough to tap: ${JSON.stringify(box)}`);
+  assert.ok(box.gap >= 0, `doesn't overlap Finish: ${JSON.stringify(box)}`);
+  await page.shot("sync-problem-workout-dot");
+  await page.tap("#editor .edsync");
+  await page.waitFor(".cx-ask-box");
+  assert.equal((await dialog(page)).title, "Cortex isn't running");
+  await page.click(".cx-no");
+  assert.equal(await page.eval(() => !document.getElementById("editor").hidden), true, "the workout stays open");
+
+  await breakSync(page, null);
+  page.offline = false;
+  await page.syncIdle();
+  await page.waitFor(() => !document.querySelector("#editor .edsync"));
+});
+
 test("phone offline: says so, without blaming the server", async () => {
   const page = await device();
   await page.setOffline(true);
