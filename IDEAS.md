@@ -27,6 +27,12 @@ A quick place for notes and ideas that also works as a **shared clipboard betwee
 - **In the Windows app:** a clipboard panel listing what you've sent from any device, newest first, with one click or a shortcut to copy an item back. Pin items you reuse, delete ones you don't.
 - *How:* a `clips`/`notes` module on `entries`. Sync already moves data between devices within seconds when both are online; instant push to the other device would need a live connection (WebSocket) later.
 
+## Playground
+
+A home for small, one-off features that don't belong to any app yet: try an idea quickly without designing a whole module. If one grows up, it moves into its own app.
+
+- *How:* a "Playground" tile on the home launcher, opening `static/playground/` with one card per experiment. Each experiment stores its data as `module=playground`, `metric=<experiment>` entries, so it syncs and works offline like everything else. Deleting an experiment is just removing its card (its entries can stay or be soft-deleted).
+
 ## Ratings
 
 Rate and remember **movies, shows, books, albums, restaurants**, and anything else.

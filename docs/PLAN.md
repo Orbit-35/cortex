@@ -67,6 +67,11 @@ Planned with the owner for the next session. Today a server-refused entry disapp
 6. The ••• button opens a small popup menu. **Done (DESIGN D61).**
 7. Hold and drag to reorder exercises (**push first**). This empties the CLAUDE.md queue. **Done (DESIGN D62).**
 
+### Owner's priorities (Dec 17)
+- **Next: Guitar (Stage 4), then Audio (Stage 6), each on its own**, not mixed in one session.
+- **Lifting:** looks good; more changes wait for feedback from using it.
+- **New idea noted in IDEAS.md:** a Playground area for small experiments.
+
 ### Stage 4: Guitar songs and practice, first version (L + L)
 - **Phase 0:** split the tuner code into modules, with no change in behaviour.
 - **Phase 1:** tabs Tuner | Songs | Practice. The mic is only on while the Tuner tab is showing.
