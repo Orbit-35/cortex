@@ -102,3 +102,31 @@ test("sheets: back and a tap outside close them; unsaved changes ask first", asy
   assert.equal(await hidden("picker"), true);
   assert.equal(await page.eval(() => history.state?.sheet ?? null), null, "no stray history steps");
 });
+
+test("keep-awake: quick holds and releases never leave a lock behind", async () => {
+  const page = await app.device();
+  await page.goto("/");
+  const run = (steps) => page.eval(async (steps) => {
+    let active = 0;
+    Object.defineProperty(navigator, "wakeLock", { configurable: true, value: {
+      request: () => new Promise((res) => setTimeout(() => {
+        active++;
+        const lock = { released: false, release: async () => { if (!lock.released) { lock.released = true; active--; } } };
+        res(lock);
+      }, 200)),
+    } });
+    const ui = await import("/core/ui.js");
+    const out = [];
+    for (const [fn, key] of steps) {
+      if (fn === "wait") { await new Promise((r) => setTimeout(r, key)); out.push(active); continue; }
+      ui[fn](key);
+    }
+    return out;
+  }, steps);
+  // hold, release, hold again before the first request lands: one lock, then none.
+  assert.deepEqual(await run([["holdAwake", "x"], ["releaseAwake", "x"], ["holdAwake", "x"], ["wait", 400], ["releaseAwake", "x"], ["wait", 50]]), [1, 0]);
+  // two parts hold at once: one lock; it stays until both let go.
+  assert.deepEqual(await run([["holdAwake", "k1"], ["holdAwake", "k2"], ["wait", 400], ["releaseAwake", "k1"], ["wait", 50], ["releaseAwake", "k2"], ["wait", 50]]), [1, 1, 0]);
+  // let go while the request is still on its way: released when it lands.
+  assert.deepEqual(await run([["holdAwake", "y"], ["releaseAwake", "y"], ["wait", 400]]), [0]);
+});

@@ -98,17 +98,24 @@ export function toast(text, ms = 3200, action = null) {
 // Keep the screen on while something needs it (the tuner listening, a practice timer...).
 // Counted by key, so one part letting go doesn't turn it off for another. The browser
 // drops the lock when the app goes to the background; holding again re-requests it.
+// Only one request is ever in flight, so two quick holds can't end up with two locks.
 const awake = new Set();
-let wakeLock = null;
+let wakeLock = null, wakeRequest = null;
 export async function holdAwake(key) {
   awake.add(key);
   if (wakeLock && !wakeLock.released) return;
-  try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
-  if (!awake.size) releaseAwake(); // everyone let go while it was being requested
+  if (!wakeRequest) {
+    wakeRequest = (async () => {
+      try { wakeLock = (await navigator.wakeLock?.request("screen")) || null; } catch { wakeLock = null; }
+      wakeRequest = null;
+      if (!awake.size) releaseAwake(); // everyone let go while it was being requested
+    })();
+  }
+  await wakeRequest;
 }
 export function releaseAwake(key) {
   if (key !== undefined) awake.delete(key);
-  if (awake.size || !wakeLock) return;
+  if (awake.size || !wakeLock || wakeRequest) return; // a pending request checks again when it lands
   wakeLock.release().catch(() => {});
   wakeLock = null;
 }

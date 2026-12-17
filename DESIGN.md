@@ -393,6 +393,7 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
 
 ### D63. Guitar is split into modules before it grows tabs
 - **Decision:** `static/guitar/app.js` (457 lines) became: `tuner.js` (meter, strings, mic, reference tone), `tunings.js` (tuning list and custom tuning editor), `sheets.js` (slide-up sheets on the history stack; a sheet with unsaved changes registers a guard `{ dirty, confirm, discard }` instead of the stack knowing about the editor), `guitar.css` (out of `index.html`), and a small `app.js` that wires them up. The screen wake lock moved to `core/ui.js` as `holdAwake(key)` / `releaseAwake(key)`, counted by key, so a practice timer and the tuner can both keep the screen on without turning it off for each other. No change in behaviour; all new files are in the service worker's SHELL.
+- **Decision (after the test agent's review):** only one wake-lock request is ever in flight, so two quick holds (or hold, release, hold) can't end up with two locks where one is never released; a release while the request is on its way is applied when it lands.
 - **Why:** Phase 0 of the Guitar plan (`docs/plans/guitar.md`): Songs and Practice tabs come next, and one big file would get hard to change safely.
 - **Trade-off:** more files to cache and keep in SHELL (the static guard test catches a missing one). Tunings and tuner depend on each other through a few small getters (`currentTuning()`, `refPitch()`), since the tuning state lives in the tuner.
 
