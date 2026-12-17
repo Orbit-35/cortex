@@ -250,6 +250,14 @@
   /* Workout editor: menus, cues, supersets, set types, swipe-to-delete */
   .dots { min-width: 44px; }
   .dots.on { color: var(--accent); }
+  /* Hold and drag to reorder (D62) */
+  section.ex { transition: transform .15s ease; }
+  section.ex.lifted {
+    position: relative; z-index: 4; transition: none; background: var(--card); border-radius: 14px;
+    box-shadow: 0 0 0 10px var(--card), 0 0 0 12px var(--accent), 0 14px 36px 10px rgb(0 0 0 / .55); /* room around it without moving anything */
+  }
+  section.ex.lifted .setrow, section.ex.lifted .swipe { background: var(--card); }
+  #editor.dragging { user-select: none; }
   /* Exercise ••• menu (D61): a popup under the button; the see-through layer catches taps outside */
   .ex-head { position: relative; }
   .exmenu-back { position: fixed; inset: 0; z-index: 5; background: transparent; border: 0; padding: 0; cursor: default; }

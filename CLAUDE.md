@@ -51,7 +51,3 @@ API docs at http://localhost:8000/docs, home at http://localhost:8000/, lifting 
 
 ## Roadmap
 The build order and step-by-step plans are in `docs/PLAN.md` (details in `docs/plans/`). Future ideas (not scheduled) live in `IDEAS.md`; add new ones there.
-
-### Lifting changes queued (owner's feedback, not done yet)
-How to build each one: `docs/research/lifting-queued-ui.md`.
-- Reorder exercises by long-press and drag: the card lifts out, moves up/down with a highlight; remove Move up/down from menus.

@@ -4,7 +4,7 @@ import { showWeight, parseWeight, convert } from "../static/lifting/units.js";
 import { resolveExercises, newKey, slug, exerciseFor } from "../static/lifting/library.js";
 import {
   groupWorkouts, legacyPlan, commitPlan, draftFromWorkout, newDraft, blankRow,
-  previousSets, deletePlan, volumeKg, WORKOUT, draftPrs, incompleteRows, isComplete,
+  previousSets, deletePlan, volumeKg, WORKOUT, draftPrs, incompleteRows, isComplete, moveExercise,
 } from "../static/lifting/workouts.js";
 import { prEvents } from "../static/lifting/stats.js";
 
@@ -214,4 +214,34 @@ import { isWorking } from "../static/lifting/workouts.js";
   assert.equal(back.exercises[1].group, "ss1");
   assert.equal(resolveExercises([{ data: { key: "bench_press", cue: "Elbows tucked" } }]).get("bench_press").cue, "Elbows tucked");
   console.log("set types, supersets, cues: ok");
+}
+
+// ---- moveExercise (D62) ----
+{
+  let n = 0;
+  const id = () => `new${++n}`;
+  const ex = (key, group = null) => ({ key, group, sets: [] });
+  const view = (list) => list.map((x) => x.key + (x.group ? `:${x.group}` : "")).join(" ");
+  const abc = [ex("a"), ex("b"), ex("c")];
+  assert.equal(view(moveExercise(abc, 0, 2, id)), "b c a", "a simple move");
+  assert.equal(view(moveExercise(abc, 2, 0, id)), "c a b");
+  assert.equal(view(moveExercise(abc, 1, 1, id)), "a b c", "same place: nothing changes");
+  assert.equal(view(abc), "a b c", "the input is not changed");
+  assert.notEqual(moveExercise(abc, 0, 1, id)[0], abc[1], "new objects");
+  assert.equal(moveExercise(abc, 0, 1, id)[0].sets, abc[1].sets, "sets are shared, not copied");
+
+  // A superset member moved away leaves; the group of one left behind is cleared.
+  assert.equal(view(moveExercise([ex("a", "g"), ex("b", "g"), ex("c")], 0, 2, id)), "b c a");
+  // A three-member superset loses its middle member: the other two still sit together.
+  assert.equal(view(moveExercise([ex("a", "g"), ex("b", "g"), ex("c", "g"), ex("d")], 1, 3, id)), "a:g c:g d b");
+  // A plain card dropped between two members joins them.
+  assert.equal(view(moveExercise([ex("a", "g"), ex("b", "g"), ex("c")], 2, 1, id)), "a:g c:g b:g");
+  // Dropped next to only one member (at the edge of a superset), it stays plain.
+  assert.equal(view(moveExercise([ex("a"), ex("b", "g"), ex("c", "g")], 0, 2, id)), "b:g c:g a");
+  // A member moved within its own superset stays in it.
+  assert.equal(view(moveExercise([ex("a", "g"), ex("b", "g"), ex("c", "g")], 0, 2, id)), "b:g c:g a:g");
+  // A group cut in two (only possible from old data) keeps its id first, then gets a new one.
+  n = 0;
+  assert.equal(view(moveExercise([ex("a", "g"), ex("b", "g"), ex("x"), ex("c", "g"), ex("d", "g"), ex("y")], 5, 0, id)), "y a:g b:g x c:new1 d:new1");
+  console.log("moveExercise: ok");
 }

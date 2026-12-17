@@ -29,7 +29,7 @@ test("the menu lists only what applies, and fits on screen", async () => {
   const page = await twoExercises();
   await page.tap('#editor section.ex[data-x="0"] [data-act="exmenu"]');
   await page.waitFor("#editor .exmenu-pop");
-  assert.deepEqual(await items(page), ["Note for today", "Add cue", "Move down", "Superset with next", "Remove exercise"]);
+  assert.deepEqual(await items(page), ["Note for today", "Add cue", "Superset with next", "Remove exercise"]);
   assert.equal(await page.eval(() => document.querySelector('[data-x="0"] [data-act="exmenu"]').getAttribute("aria-expanded")), "true");
   await page.shot("lifting-menu-first");
   await page.back();
@@ -38,7 +38,7 @@ test("the menu lists only what applies, and fits on screen", async () => {
 
   await page.tap('#editor section.ex[data-x="1"] [data-act="exmenu"]');
   await page.waitFor("#editor .exmenu-pop");
-  assert.deepEqual(await items(page), ["Note for today", "Add cue", "Move up", "Remove exercise"], "the last one can't move down or superset");
+  assert.deepEqual(await items(page), ["Note for today", "Add cue", "Remove exercise"], "the last one can't superset with a next one");
   const r = await page.eval(() => { const b = document.querySelector("#editor .exmenu-pop").getBoundingClientRect(); return { top: b.top, bottom: b.bottom, h: innerHeight }; });
   assert.ok(r.top >= 0 && r.bottom <= r.h, `menu on screen: ${JSON.stringify(r)}`);
   await page.back();
@@ -90,13 +90,6 @@ test("each item does its job", async () => {
   await page.clickText("Leave superset", "#editor .exmenu-pop button");
   await page.waitFor(() => !document.querySelector("#editor .sslabel"));
 
-  const names = () => page.eval(() => [...document.querySelectorAll("#editor .exname")].map((e) => e.innerText));
-  const before = await names();
-  await open(0);
-  await page.clickText("Move down", "#editor .exmenu-pop button");
-  await new Promise((r) => setTimeout(r, 300));
-  assert.deepEqual(await names(), [before[1], before[0]]);
-
   await open(1);
   await page.clickText("Add cue", "#editor .exmenu-pop button");
   await page.waitFor('#editor textarea[data-f="cue"]');
@@ -131,10 +124,10 @@ test("a fast double tap closes the menu once and never the workout", async () =>
 
   await page.tap('#editor section.ex[data-x="0"] [data-act="exmenu"]');
   await page.waitFor("#editor .exmenu-pop");
-  await dbl('#editor .exmenu-pop [data-act="exdown"]');
+  await dbl('#editor .exmenu-pop [data-act="exss"]');
   await settle();
   assert.equal(await editorOpen(page), true, "a double tap on an item keeps the workout open");
-  assert.match(await page.eval(() => document.querySelector("#editor .exname").innerText), /Squat/, "and does it once (moved down, not back up)");
+  assert.equal(await page.count("#editor .sslabel"), 1, "and does it once");
 
   await page.back();
   assert.equal(await editorOpen(page), false, "no stray history step left behind");

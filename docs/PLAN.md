@@ -65,7 +65,7 @@ Planned with the owner for the next session. Today a server-refused entry disapp
 ### Stage 3: lifting editor (M–L each)
 5. No ticking. PRs show as a trophy while typing, and a summary appears after Finish. **Done (DESIGN D59)**, together with a safer Cancel: Finish never offers to cancel, Cancel sits behind "Workout options", and a cancelled workout can be undone for a day.
 6. The ••• button opens a small popup menu. **Done (DESIGN D61).**
-7. Hold and drag to reorder exercises (**push first**). This empties the CLAUDE.md queue.
+7. Hold and drag to reorder exercises (**push first**). This empties the CLAUDE.md queue. **Done (DESIGN D62).**
 
 ### Stage 4: Guitar songs and practice, first version (L + L)
 - **Phase 0:** split the tuner code into modules, with no change in behaviour.

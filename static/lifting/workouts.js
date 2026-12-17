@@ -138,6 +138,36 @@ const validReps = (r) => { const n = Number(r); return Number.isInteger(n) && n 
 export const isComplete = (r) => validReps(r.reps) !== null && !Number.isNaN(parseWeight(r.weight));
 export const keptRows = (draft, ex) => ex.sets.filter(isComplete);
 
+// Move exercise `from` to index `to` (D62), keeping supersets sensible. A superset is a run
+// of neighbouring exercises with the same `group` (D38):
+//  - dropped between two members of a superset, the card joins it;
+//  - a member moved away from all of its group leaves it;
+//  - a group cut in two keeps its id for the first run, later runs get a new id (newId());
+//  - a group of one is cleared.
+// Pure: returns a new array of new exercise objects; the sets inside are shared, not copied.
+export function moveExercise(exercises, from, to, newId) {
+  const list = exercises.map((x) => ({ ...x }));
+  if (from === to || from < 0 || from >= list.length || to < 0 || to >= list.length) return list;
+  const [card] = list.splice(from, 1);
+  list.splice(to, 0, card);
+  const prev = list[to - 1], next = list[to + 1];
+  if (prev?.group && prev.group === next?.group) card.group = prev.group;
+  else if (card.group && prev?.group !== card.group && next?.group !== card.group) card.group = null;
+  const seen = new Set();
+  for (let i = 0; i < list.length;) {
+    const g = list[i].group;
+    let j = i + 1;
+    while (j < list.length && g && list[j].group === g) j++;
+    if (g) {
+      const id = j - i === 1 ? null : seen.has(g) ? newId() : g;
+      seen.add(g);
+      for (let k = i; k < j; k++) list[k].group = id;
+    }
+    i = j;
+  }
+  return list;
+}
+
 // Rows with something typed that won't be saved (a weight but no reps, say). Finish mentions them.
 export const incompleteRows = (draft) =>
   draft.exercises.flatMap((ex) => ex.sets.filter((r) => (r.weight || r.reps) && !isComplete(r)));

@@ -10,7 +10,7 @@ import { convert, showWeight, parseWeight, fmtNum } from "/lifting/units.js";
 import { MUSCLES, resolveExercises, exerciseFor, exerciseId, newKey } from "/lifting/library.js";
 import {
   EXERCISE, isSet, isWorking, groupWorkouts, legacyPlan, defaultName, previousSets, volumeKg,
-  newDraft, blankRow, draftFromWorkout, keptRows, incompleteRows, isComplete, draftPrs, commitPlan, deletePlan, mergePlan,
+  newDraft, blankRow, draftFromWorkout, keptRows, incompleteRows, isComplete, draftPrs, commitPlan, deletePlan, mergePlan, moveExercise,
 } from "/lifting/workouts.js";
 import { GROUPS, GROUP_LABEL, groupSets, prEvents, totals, milestone, since } from "/lifting/progress.js";
 
@@ -283,6 +283,7 @@ function openOverlay(ui) {
 addEventListener("popstate", (ev) => {
   const ui = ev.state?.ui;
   cancelAsk(); // back gesture cancels an open question
+  cancelDrag();
   if (editor && editor.menu != null && ui !== "exmenu") { editor.menu = null; renderEditor(); }
   while (stack.length && stack.at(-1) !== ui) $(OVERLAYS[stack.pop()]).hidden = true;
   if (!editor && !ui) document.body.style.overflow = "";
@@ -447,7 +448,7 @@ function renderEditor() {
   });
 
   html += `<div class="addex"><button class="secondary" data-act="addex">+ Add exercises</button></div>
-    <p class="muted small" style="text-align:center">Swipe a set left to delete it · tap a set's number for type, effort and order</p>
+    <p class="muted small" style="text-align:center">Hold an exercise to move it · swipe a set left to delete it · tap a set's number for type, effort and order</p>
     <div style="margin-top:20px;text-align:center">
       ${live ? (editor.wmenu
         // Cancel sits behind "Workout options", far from Finish, and asks first (D59).
@@ -485,8 +486,6 @@ function exMenuHtml(ex, xi, count, def, s) {
     <div class="exmenu-pop" role="group" aria-label="Options for ${esc(def.name)}">
       ${item("exnote", "notebook-pen", "Note for today")}
       ${item("excue", "pin", `${def.cue ? "Edit" : "Add"} cue`)}
-      ${xi > 0 ? item("exup", "arrow-up", "Move up") : ""}
-      ${xi < count - 1 ? item("exdown", "arrow-down", "Move down") : ""}
       ${ex.group && s.color ? item("exunss", "unlink-2", "Leave superset")
         : xi < count - 1 ? item("exss", "link-2", "Superset with next") : ""}
       <hr>
@@ -626,8 +625,6 @@ $("editor").addEventListener("click", async (ev) => {
       toast(text ? "Cue saved: it'll show every time you do this exercise" : "Cue removed");
       return;
     }
-    case "exup": swap(d.exercises, xi, xi - 1); editor.menu = null; resetMenus(); break;
-    case "exdown": swap(d.exercises, xi, xi + 1); editor.menu = null; resetMenus(); break;
     case "exss": {
       const next = d.exercises[xi + 1];
       const g = ex.group || next.group || cortex.newId().slice(0, 8);
@@ -724,6 +721,119 @@ const endSwipe = () => {
 };
 $("editor").addEventListener("pointerup", endSwipe);
 $("editor").addEventListener("pointercancel", endSwipe);
+
+// ---- Hold an exercise and drag it to reorder (D62) ----
+// Hand-rolled like the swipe (the editor re-renders with innerHTML, which fights a library
+// that moves DOM nodes). Nothing moves in the DOM while dragging: the card follows the
+// finger with a transform and the cards it passes slide out of the way; the drop then
+// changes the draft and redraws. A hold is 400 ms without moving more than 8 px, so a quick
+// touch-and-move still scrolls. Not on boxes, set rows, or the open ••• menu.
+const HOLD_MS = 400, EDGE = 80;
+let hold = null; // { timer, x, y, id, card } waiting for the hold
+let drag = null; // { card, from, to, cards, tops, step, y0, scroll0, y, raf }
+const NO_DRAG = "input, textarea, .setrow, .setmenu, .exmenu-pop, .exmenu-back, .cue-edit, .trash";
+
+$("editor").addEventListener("pointerdown", (ev) => {
+  if (!editor || editor.summary || drag || ev.button > 0) return;
+  const card = ev.target.closest("section.ex");
+  if (!card || ev.target.closest(NO_DRAG) || editor.draft.exercises.length < 2) return;
+  clearTimeout(hold?.timer);
+  hold = { x: ev.clientX, y: ev.clientY, id: ev.pointerId, card, timer: setTimeout(() => lift(ev.pointerId), HOLD_MS) };
+});
+$("editor").addEventListener("pointermove", (ev) => {
+  if (hold && ev.pointerId === hold.id && Math.hypot(ev.clientX - hold.x, ev.clientY - hold.y) > 8) { clearTimeout(hold.timer); hold = null; }
+  if (drag && ev.pointerId === drag.id) { drag.y = ev.clientY; follow(); }
+});
+// While dragging, the finger moves the card, not the page.
+$("editor").addEventListener("touchmove", (ev) => { if (drag) ev.preventDefault(); }, { passive: false });
+// A long press must not open the browser's menu (outside boxes, where it's useful).
+$("editor").addEventListener("contextmenu", (ev) => { if (ev.pointerType !== "mouse" && !ev.target.closest("input, textarea")) ev.preventDefault(); });
+$("editor").addEventListener("pointerup", (ev) => { if (drag && ev.pointerId === drag.id) drop(); else cancelHold(); });
+$("editor").addEventListener("pointercancel", () => { cancelHold(); cancelDrag(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { cancelHold(); cancelDrag(); } });
+
+function cancelHold() { clearTimeout(hold?.timer); hold = null; }
+
+function lift(pointerId) {
+  const card = hold?.card, y0 = hold?.y;
+  hold = null;
+  if (!card?.isConnected || !editor) return;
+  const body = $("editor");
+  closeSwipe();
+  if (document.activeElement?.matches?.("input, textarea")) document.activeElement.blur();
+  const cards = [...body.querySelectorAll("section.ex")];
+  const from = cards.indexOf(card);
+  const tops = cards.map((c) => c.getBoundingClientRect().top + body.scrollTop);
+  const h = card.getBoundingClientRect().height;
+  // How far a passed card slides: the dragged card's height plus the usual gap.
+  const step = h + (parseFloat(getComputedStyle(cards[from === 0 ? 1 : from]).marginTop) || 22);
+  // max: how far the list can scroll. The moving card makes the page taller, so auto-scroll
+  // stops here instead of running into empty space.
+  drag = { id: pointerId, card, from, to: from, cards, tops, h, step, y0, y: y0, scroll0: body.scrollTop, max: body.scrollHeight - body.clientHeight, raf: 0 };
+  // A mouse let go outside the editor must still end the drag (touch has this built in).
+  try { card.setPointerCapture(pointerId); } catch {}
+  card.classList.add("lifted");
+  body.classList.add("dragging");
+  if (navigator.vibrate) navigator.vibrate(12);
+}
+
+function follow() {
+  if (!drag) return;
+  const body = $("editor");
+  const dy = drag.y - drag.y0 + (body.scrollTop - drag.scroll0);
+  drag.card.style.transform = `translateY(${dy}px)`;
+  // The new place: how many other cards have their middle above the dragged card's middle.
+  const mid = drag.tops[drag.from] + dy + drag.h / 2;
+  let to = 0;
+  drag.cards.forEach((c, i) => {
+    if (i === drag.from) return;
+    if (drag.tops[i] + c.offsetHeight / 2 < mid) to++;
+  });
+  drag.to = to;
+  drag.cards.forEach((c, i) => {
+    if (i === drag.from) return;
+    const shift = drag.from < to && i > drag.from && i <= to ? -drag.step : to < drag.from && i >= to && i < drag.from ? drag.step : 0;
+    c.style.transform = shift ? `translateY(${shift}px)` : "";
+  });
+  // Near the top or bottom edge, scroll so a card can go anywhere in a long workout.
+  const top = body.querySelector(".sheet-top").getBoundingClientRect().bottom;
+  const speed = drag.y < top + EDGE ? -(top + EDGE - drag.y) / 4 : drag.y > innerHeight - EDGE ? (drag.y - innerHeight + EDGE) / 4 : 0;
+  cancelAnimationFrame(drag.raf);
+  const next = Math.min(drag.max, Math.max(0, body.scrollTop + speed));
+  if (next !== body.scrollTop) drag.raf = requestAnimationFrame(() => { if (!drag) return; body.scrollTop = next; follow(); });
+}
+
+function endDrag() {
+  if (!drag) return null;
+  const d = drag;
+  drag = null;
+  cancelAnimationFrame(d.raf);
+  d.cards.forEach((c) => (c.style.transform = ""));
+  d.card.classList.remove("lifted");
+  $("editor").classList.remove("dragging");
+  return d;
+}
+
+function cancelDrag() { cancelHold(); endDrag(); }
+
+function drop() {
+  const d = endDrag();
+  if (!d || !editor) return;
+  swipeJustMoved = true; // the click that follows the release mustn't press anything
+  setTimeout(() => (swipeJustMoved = false), 300);
+  if (d.to === d.from) return;
+  const ex = editor.draft.exercises;
+  // Open note boxes and the cue being edited follow their exercise.
+  const order = ex.map((_, i) => i);
+  order.splice(d.to, 0, order.splice(d.from, 1)[0]);
+  const at = (i) => order.indexOf(i);
+  editor.notes = new Set([...editor.notes].map(at));
+  if (editor.cueEdit != null) editor.cueEdit = at(editor.cueEdit);
+  editor.setMenu = null;
+  editor.draft.exercises = moveExercise(ex, d.from, d.to, () => cortex.newId().slice(0, 8));
+  changed();
+  renderEditor();
+}
 
 // What a PR was, in words: "est. 1RM 245 lb" or "heaviest 3-rep set".
 function prText(r, kind, unitName) {
