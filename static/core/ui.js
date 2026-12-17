@@ -95,6 +95,24 @@ export function toast(text, ms = 3200, action = null) {
   toastTimer = setTimeout(() => (toastEl.hidden = true), ms);
 }
 
+// Keep the screen on while something needs it (the tuner listening, a practice timer...).
+// Counted by key, so one part letting go doesn't turn it off for another. The browser
+// drops the lock when the app goes to the background; holding again re-requests it.
+const awake = new Set();
+let wakeLock = null;
+export async function holdAwake(key) {
+  awake.add(key);
+  if (wakeLock && !wakeLock.released) return;
+  try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
+  if (!awake.size) releaseAwake(); // everyone let go while it was being requested
+}
+export function releaseAwake(key) {
+  if (key !== undefined) awake.delete(key);
+  if (awake.size || !wakeLock) return;
+  wakeLock.release().catch(() => {});
+  wakeLock = null;
+}
+
 // Long-press is a gesture in Cortex: no copy/share/open-link menu outside text fields.
 // (Pages also set user-select: none on body and allow it again on inputs.)
 export function noCallout() {

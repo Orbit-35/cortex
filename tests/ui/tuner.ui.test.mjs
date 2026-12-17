@@ -58,3 +58,47 @@ test("a custom tuning is saved as a _tuning entry", async () => {
   assert.equal(saved.data.name, "Test Drop C");
   assert.equal(saved.deleted_at, null);
 });
+
+test("sheets: back and a tap outside close them; unsaved changes ask first", async () => {
+  const page = await tuner({ freq: 0 });
+  const hidden = (id) => page.eval((id) => document.getElementById(id).hidden, id);
+  const askOpen = () => page.eval(() => !!document.querySelector(".cx-ask-box") && !document.querySelector(".cx-ask-box").closest("[hidden]"));
+
+  await page.click("#tunbtn");
+  await page.waitFor("#picker");
+  await page.back();
+  assert.equal(await hidden("picker"), true, "back closes the tuning list");
+
+  await page.click("#tunbtn");
+  await page.waitFor("#picker");
+  await page.eval(() => { document.getElementById("picker").click(); return true; }); // the dim area
+  await sleep(250);
+  assert.equal(await hidden("picker"), true, "a tap outside closes it");
+
+  // The editor with nothing changed closes without asking.
+  await page.click("#tunbtn");
+  await page.click("[data-new]");
+  await page.waitFor("#tname");
+  await page.back();
+  assert.equal(await askOpen(), false);
+  assert.equal(await hidden("editor"), true);
+  assert.equal(await hidden("picker"), false, "back to the list underneath");
+
+  // With a change: back asks; Keep editing stays; Discard closes.
+  await page.click("[data-new]");
+  await page.waitFor("#tname");
+  await page.click('#editorpanel [data-s="0"][data-d="-1"]');
+  await page.back();
+  await page.waitFor(".cx-ask-box");
+  await page.click(".cx-no");
+  await sleep(200);
+  assert.equal(await hidden("editor"), false, "Keep editing stays in the editor");
+  await page.eval(() => { document.getElementById("editor").click(); return true; }); // dim area asks too
+  await page.waitFor(".cx-ask-box");
+  await page.click(".cx-yes");
+  await sleep(250);
+  assert.equal(await hidden("editor"), true, "Discard closes it");
+  await page.back();
+  assert.equal(await hidden("picker"), true);
+  assert.equal(await page.eval(() => history.state?.sheet ?? null), null, "no stray history steps");
+});

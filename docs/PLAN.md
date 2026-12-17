@@ -73,7 +73,7 @@ Planned with the owner for the next session. Today a server-refused entry disapp
 - **New idea noted in IDEAS.md:** a Playground area for small experiments.
 
 ### Stage 4: Guitar songs and practice, first version (L + L)
-- **Phase 0:** split the tuner code into modules, with no change in behaviour.
+- **Phase 0:** split the tuner code into modules, with no change in behaviour. **Done (DESIGN D63).**
 - **Phase 1:** tabs Tuner | Songs | Practice. The mic is only on while the Tuner tab is showing.
 - **Phase 2:** songs. Status, confidence 1–5, tuning and capo (tap to set the tuner), links, notes, filters, search.
 - **Phase 3:** practice. A timer that survives reloads, adding past sessions, the week strip, a weekly streak with no guilt, totals, history.
@@ -152,11 +152,11 @@ These don't block Stage 0, Stage 1 or Stage 2.
 
 **Guitar, before Stage 4:**
 
-7. Progress as confidence 1–5 with labels, instead of a percentage? (Yes.)
-8. A week counts for the streak if you practise at least 5 minutes on 1 day? Or 3 days, like Fender Play? (1 day; add a goal setting later.)
+7. Progress as confidence 1–5 with labels, instead of a percentage? (Yes.) **Answered: yes.**
+8. A week counts for the streak if you practise at least 5 minutes on 1 day? Or 3 days, like Fender Play? (1 day; add a goal setting later.) **Answered: 3 days a week.**
 9. Weeks start on Monday? (Yes.)
-10. Open on the Tuner tab every time, rather than the last tab used? (Yes.)
-11. Rating a Learning song 5 asks "Move to Can play?" rather than moving it automatically? (Yes.)
+10. Open on the Tuner tab every time, rather than the last tab used? (Yes.) **Answered: no, the last tab used.**
+11. Rating a Learning song 5 asks "Move to Can play?" rather than moving it automatically? (Yes.) **Answered: yes, ask.**
 
 **Other:**
 

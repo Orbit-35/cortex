@@ -391,6 +391,11 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
 - **Why:** the owner's queued feedback ("the card lifts out, moves up/down with a highlight"); Move up/down took many taps for a long workout. Plan: `docs/plans/lifting.md` A5.
 - **Trade-off:** hand-rolled with Pointer Events like the swipe-to-delete, not SortableJS: the editor redraws with `innerHTML`, which fights a library that moves DOM nodes, supersets need their own drop rules, and there are fewer than 10 cards. Nothing moves in the DOM during the drag (transforms only), so the draft changes once, on drop. Cards slide by the dragged card's height plus the normal gap, which is a little off next to a superset's tighter spacing until the drop redraws. Reordering needs a hold, so it can't be done with a keyboard.
 
+### D63. Guitar is split into modules before it grows tabs
+- **Decision:** `static/guitar/app.js` (457 lines) became: `tuner.js` (meter, strings, mic, reference tone), `tunings.js` (tuning list and custom tuning editor), `sheets.js` (slide-up sheets on the history stack; a sheet with unsaved changes registers a guard `{ dirty, confirm, discard }` instead of the stack knowing about the editor), `guitar.css` (out of `index.html`), and a small `app.js` that wires them up. The screen wake lock moved to `core/ui.js` as `holdAwake(key)` / `releaseAwake(key)`, counted by key, so a practice timer and the tuner can both keep the screen on without turning it off for each other. No change in behaviour; all new files are in the service worker's SHELL.
+- **Why:** Phase 0 of the Guitar plan (`docs/plans/guitar.md`): Songs and Practice tabs come next, and one big file would get hard to change safely.
+- **Trade-off:** more files to cache and keep in SHELL (the static guard test catches a missing one). Tunings and tuner depend on each other through a few small getters (`currentTuning()`, `refPitch()`), since the tuning state lives in the tuner.
+
 ## Security and hosting
 
 ### D16. No auth yet; tailnet only

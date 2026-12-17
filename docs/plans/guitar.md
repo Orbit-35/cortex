@@ -302,6 +302,8 @@ Use fake data only ("Test Song", "Fake Artist").
 | MusicBrainz throttling | Cache, limiter, iTunes first; lookup is optional |
 
 ## Open questions for the owner (recommended answer first)
+**Answered Dec 17:** 1 yes (confidence 1–5); 3 **a week counts with 3 practice days** (5+ minutes each), like Fender Play; 4 **open on the last tab used**; 5 yes (ask). 2 and 6 not asked yet: assume Monday and yes.
+
 1. Progress as 1–5 confidence with labels, rather than a percentage? (Yes.)
 2. Weeks start on Monday? (Yes.)
 3. A day counts at 5+ minutes, and a week counts with 1 such day? Or 3 days, like Fender Play? (1 day; a weekly goal setting later.)
