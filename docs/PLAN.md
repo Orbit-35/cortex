@@ -64,7 +64,7 @@ Planned with the owner for the next session. Today a server-refused entry disapp
 
 ### Stage 3: lifting editor (M–L each)
 5. No ticking. PRs show as a trophy while typing, and a summary appears after Finish. **Done (DESIGN D59)**, together with a safer Cancel: Finish never offers to cancel, Cancel sits behind "Workout options", and a cancelled workout can be undone for a day.
-6. The ••• button opens a small popup menu.
+6. The ••• button opens a small popup menu. **Done (DESIGN D61).**
 7. Hold and drag to reorder exercises (**push first**). This empties the CLAUDE.md queue.
 
 ### Stage 4: Guitar songs and practice, first version (L + L)
@@ -138,7 +138,7 @@ These don't block Stage 0, Stage 1 or Stage 2.
 1. Remove the greyed "last time" hints in a live workout, now that there's no ticking? The Previous column fills a set with one tap. (Yes.) **Answered: yes.**
 2. On Finish, mention sets that have a weight but no reps and so won't be saved? (Yes.) **Answered: yes.**
 3. An Undo button after deleting a set? (Your call. Without it, a mis-swipe loses a typed set.) **On hold:** the owner likes the idea but isn't sure yet.
-4. Keep "Superset with next" in the new ••• menu? (Yes, or supersets can't be made.) **On hold:** ask again before building the ••• menu.
+4. Keep "Superset with next" in the new ••• menu? (Yes, or supersets can't be made.) **Kept** in the ••• menu (D61); say if you want it gone.
 
 **Lifting, Stage 5:**
 

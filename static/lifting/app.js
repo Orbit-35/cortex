@@ -283,6 +283,7 @@ function openOverlay(ui) {
 addEventListener("popstate", (ev) => {
   const ui = ev.state?.ui;
   cancelAsk(); // back gesture cancels an open question
+  if (editor && editor.menu != null && ui !== "exmenu") { editor.menu = null; renderEditor(); }
   while (stack.length && stack.at(-1) !== ui) $(OVERLAYS[stack.pop()]).hidden = true;
   if (!editor && !ui) document.body.style.overflow = "";
   if (editor && !ui) {
@@ -402,17 +403,9 @@ function renderEditor() {
       ${s.first ? `<div class="sslabel">Superset</div>` : ""}
       <div class="ex-head">
         <button class="exname" data-act="exinfo">${esc(def.name)}</button>
-        <button class="ghost dots${menuOpen ? " on" : ""}" data-act="exmenu" aria-label="Options for ${esc(def.name)}" aria-expanded="${menuOpen}">${icon("ellipsis")}</button>
+        <button class="ghost dots${menuOpen ? " on" : ""}" data-act="exmenu" aria-label="Options for ${esc(def.name)}" aria-haspopup="true" aria-expanded="${menuOpen}">${icon("ellipsis")}</button>
+        ${menuOpen ? exMenuHtml(ex, xi, d.exercises.length, def, s) : ""}
       </div>
-      ${menuOpen ? `<div class="menu-grid">
-        <button class="secondary" data-act="exnote">${icon("notebook-pen")} Note for today</button>
-        <button class="secondary" data-act="excue">${icon("pin")} ${def.cue ? "Edit" : "Add"} cue</button>
-        <button class="secondary" data-act="exup" ${xi === 0 ? "disabled" : ""}>${icon("arrow-up")} Move up</button>
-        <button class="secondary" data-act="exdown" ${xi === d.exercises.length - 1 ? "disabled" : ""}>${icon("arrow-down")} Move down</button>
-        ${ex.group && s.color ? `<button class="secondary" data-act="exunss">${icon("unlink-2")} Leave superset</button>`
-          : `<button class="secondary" data-act="exss" ${xi === d.exercises.length - 1 ? "disabled" : ""}>${icon("link-2")} Superset with next</button>`}
-        <button class="secondary danger" data-act="exremove">${icon("x")} Remove</button>
-      </div>` : ""}
       ${editor.cueEdit === xi
         ? `<div class="cue-edit"><textarea data-f="cue" rows="2" placeholder="Cues that work for you, shown every time you do ${esc(def.name)}">${esc(def.cue)}</textarea>
             <div class="ex-menu"><button class="secondary" data-act="cuecancel">Cancel</button><button class="primary sm" data-act="cuesave">Save cue</button></div></div>`
@@ -466,6 +459,56 @@ function renderEditor() {
     </div></div>`;
   body.innerHTML = html;
   body.scrollTop = scroll;
+  placeExMenu(body);
+}
+
+// The ••• menu opens downwards when it fits, otherwise towards the side with more room
+// (never under the sticky header), and scrolls inside itself if even that is too short.
+function placeExMenu(body) {
+  const pop = body.querySelector(".exmenu-pop");
+  if (!pop) return;
+  const head = pop.closest(".ex-head").getBoundingClientRect();
+  const top = body.querySelector(".sheet-top")?.getBoundingClientRect().bottom || 0;
+  const below = innerHeight - head.bottom - 8, above = head.top - top - 8, h = pop.offsetHeight;
+  const up = h > below && above > below;
+  pop.classList.toggle("up", up);
+  const room = Math.max(up ? above : below, 120);
+  if (h > room) { pop.style.maxHeight = `${room}px`; pop.style.overflowY = "auto"; }
+}
+
+// The exercise ••• menu (D61): a small popup under the button, over a see-through layer
+// that catches a tap outside (so that tap only closes the menu). Items that can't be used
+// here are left out rather than greyed.
+function exMenuHtml(ex, xi, count, def, s) {
+  const item = (act, ic, label, cls = "") => `<button class="${cls}" data-act="${act}">${icon(ic)}<span>${label}</span></button>`;
+  return `<button class="exmenu-back" data-act="menuclose" aria-label="Close menu"></button>
+    <div class="exmenu-pop" role="group" aria-label="Options for ${esc(def.name)}">
+      ${item("exnote", "notebook-pen", "Note for today")}
+      ${item("excue", "pin", `${def.cue ? "Edit" : "Add"} cue`)}
+      ${xi > 0 ? item("exup", "arrow-up", "Move up") : ""}
+      ${xi < count - 1 ? item("exdown", "arrow-down", "Move down") : ""}
+      ${ex.group && s.color ? item("exunss", "unlink-2", "Leave superset")
+        : xi < count - 1 ? item("exss", "link-2", "Superset with next") : ""}
+      <hr>
+      ${item("exremove", "trash-2", "Remove exercise", "danger")}
+    </div>`;
+}
+
+// The menu has its own history step, so the back gesture closes just the menu. Closing it
+// from an item waits for that step to go first: the back gesture's handler cancels any open
+// question, which would otherwise swallow "Remove exercise?".
+// A second call while one is pending (a fast double tap) waits for the same close instead
+// of going back a second step, which would close the whole workout.
+let menuClosing = null;
+function closeExMenu() {
+  if (menuClosing) return menuClosing;
+  if (editor?.menu == null) return Promise.resolve();
+  if (history.state?.ui !== "exmenu") { editor.menu = null; renderEditor(); return Promise.resolve(); }
+  menuClosing = new Promise((res) => {
+    addEventListener("popstate", () => setTimeout(() => { menuClosing = null; res(); }), { once: true });
+    history.back();
+  });
+  return menuClosing;
 }
 
 $("editor").addEventListener("input", (ev) => {
@@ -507,6 +550,11 @@ $("editor").addEventListener("change", (ev) => {
 const swap = (arr, i, j) => { [arr[i], arr[j]] = [arr[j], arr[i]]; };
 
 // The keyboard's Next key walks weight → reps → the next set's weight, for one-handed logging.
+// Escape closes the ••• menu. On the document: after a mouse click focus is on <body>.
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && editor?.menu != null) closeExMenu();
+});
+
 $("editor").addEventListener("keydown", (ev) => {
   if (ev.key !== "Enter" || !ev.target.matches?.('input[data-f="weight"], input[data-f="reps"]')) return;
   ev.preventDefault();
@@ -525,8 +573,15 @@ $("editor").addEventListener("click", async (ev) => {
   const ex = d.exercises[xi];
   const act = b.dataset.act;
   if (act !== "delset") closeSwipe();
+  if (b.closest(".exmenu-pop")) {
+    // Close the ••• menu, then do the item, once: a second tap while it closes does nothing.
+    if (menuClosing) return;
+    await closeExMenu();
+    if (!editor || editor.draft !== d) return;
+  }
   switch (act) {
     case "close": history.back(); return;
+    case "menuclose": closeExMenu(); return;
     case "save": await saveEditor(); return;
     case "syncbad": explainRejected(); return;
     case "syncprob": explainProblem(); return;
@@ -554,7 +609,12 @@ $("editor").addEventListener("click", async (ev) => {
       if (d.mode === "live" && !r.at && isComplete(r)) r.at = new Date().toISOString();
       break;
     }
-    case "exmenu": editor.menu = editor.menu === xi ? null : xi; renderEditor(); return;
+    case "exmenu":
+      if (editor.menu != null || menuClosing) { closeExMenu(); return; }
+      editor.menu = xi;
+      history.pushState({ ui: "exmenu" }, "", location.hash);
+      renderEditor();
+      return;
     case "exnote": editor.notes.add(xi); editor.menu = null; renderEditor(); return;
     case "excue": editor.cueEdit = xi; editor.menu = null; renderEditor(); return;
     case "cuecancel": editor.cueEdit = null; renderEditor(); return;

@@ -250,8 +250,22 @@
   /* Workout editor: menus, cues, supersets, set types, swipe-to-delete */
   .dots { min-width: 44px; }
   .dots.on { color: var(--accent); }
-  .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 10px; }
-  .menu-grid .secondary { min-height: 44px; font-size: 15px; }
+  /* Exercise ••• menu (D61): a popup under the button; the see-through layer catches taps outside */
+  .ex-head { position: relative; }
+  .exmenu-back { position: fixed; inset: 0; z-index: 5; background: transparent; border: 0; padding: 0; cursor: default; }
+  .exmenu-pop {
+    position: absolute; right: 0; top: calc(100% - 4px); z-index: 6; min-width: 230px; padding: 6px 0;
+    background: var(--card2); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px rgb(0 0 0 / .5);
+  }
+  .exmenu-pop.up { top: auto; bottom: calc(100% - 4px); }
+  .exmenu-pop button {
+    display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 0 18px;
+    background: none; border: 0; color: var(--text); font: inherit; font-size: 16px; text-align: left; cursor: pointer;
+  }
+  .exmenu-pop button:active { background: var(--accent-soft); }
+  .exmenu-pop button .ic { color: var(--muted); }
+  .exmenu-pop button.danger, .exmenu-pop button.danger .ic { color: var(--danger); }
+  .exmenu-pop hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
   .secondary[disabled] { opacity: .55; }
   .cue { display: block; width: 100%; text-align: left; background: rgb(245 165 36 / .12); border: 0; border-left: 3px solid var(--warn);
     border-radius: 8px; padding: 8px 10px; margin: 2px 0 8px; font-size: 14px; color: var(--text); white-space: pre-wrap; }
