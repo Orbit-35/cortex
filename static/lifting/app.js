@@ -10,7 +10,7 @@ import { convert, showWeight, parseWeight, fmtNum } from "/lifting/units.js";
 import { MUSCLES, resolveExercises, exerciseFor, exerciseId, newKey } from "/lifting/library.js";
 import {
   EXERCISE, isSet, isWorking, groupWorkouts, legacyPlan, defaultName, previousSets, volumeKg,
-  newDraft, blankRow, draftFromWorkout, keptRows, incompleteRows, isComplete, draftPrs, commitPlan, deletePlan, mergePlan, moveExercise,
+  newDraft, blankRow, draftFromWorkout, keptRows, incompleteRows, isComplete, isBlank, rowHint, draftPrs, commitPlan, deletePlan, mergePlan, moveExercise,
 } from "/lifting/workouts.js";
 import { GROUPS, GROUP_LABEL, groupSets, prEvents, totals, since } from "/lifting/progress.js";
 
@@ -420,17 +420,18 @@ function renderEditor() {
         <div></div><div class="ghead l">Previous</div><div class="ghead">${esc(d.unit)}</div><div class="ghead">Reps</div>
       </div>` : ""}`;
     ex.sets.forEach((r, si) => {
-      // No ticking and no greyed-out hints (D59): what's typed is what's saved. The
-      // Previous column copies last time's set in one tap.
+      // No ticking (D59): a filled row is saved, a grey one isn't (D68). Tapping a grey box
+      // or the Previous column copies last time's set.
       const p = prev[si];
       const label = labels[si];
+      const g = isBlank(r) && d.mode !== "edit" ? rowHint(ex, si, prev, d.unit) : null; // grey = not logged (D68)
       html += `<div class="swipe" data-s="${si}">
         <button class="trash" data-act="delset" aria-label="Delete set" tabindex="-1">${icon("trash-2")}</button>
         <div class="grid setrow ${live ? "live" : "edit"}">
           <button class="setno t-${r.type || "normal"}" data-act="setmenu" aria-label="Set ${esc(label)} options${editor.prs.has(r.id) ? ", personal record" : ""}">${setNoHtml(r, label)}</button>
           <button class="prev" data-act="useprev" ${p ? "" : "disabled"}>${p ? esc(setText(p)) : ""}</button>
-          <input data-f="weight" inputmode="decimal" enterkeyhint="next" value="${esc(r.weight)}" aria-label="Weight">
-          <input data-f="reps" inputmode="numeric" enterkeyhint="next" value="${esc(r.reps)}" aria-label="Reps">
+          <input data-f="weight" inputmode="decimal" enterkeyhint="next" value="${esc(r.weight)}" placeholder="${esc(g?.weight)}" aria-label="Weight">
+          <input data-f="reps" inputmode="numeric" enterkeyhint="next" value="${esc(r.reps)}" placeholder="${esc(g?.reps)}" aria-label="Reps">
         </div>
       </div>`;
       if (editor.setMenu === `${xi}:${si}`) {
@@ -442,9 +443,10 @@ function renderEditor() {
           <div class="chips wrapchips">${RPES.map((v) => `<button class="chip${r.rpe === v ? " on" : ""}" data-act="rpe" data-v="${v}">${v}</button>`).join("")}
             ${r.rpe != null ? `<button class="chip" data-act="rpe" data-v="">Clear</button>` : ""}</div>
           <div class="ex-menu">
+            ${isBlank(r) ? "" : `<button class="secondary" data-act="clearset">Clear</button>`}
             <button class="secondary" data-act="setup" ${si === 0 ? "disabled" : ""} aria-label="Move set up">${icon("arrow-up")}</button>
             <button class="secondary" data-act="setdown" ${si === ex.sets.length - 1 ? "disabled" : ""} aria-label="Move set down">${icon("arrow-down")}</button>
-            <button class="secondary danger" data-act="delset">Delete set</button>
+            <button class="secondary danger" data-act="delset">Delete</button>
           </div></div>`;
       }
     });
@@ -558,12 +560,53 @@ $("editor").addEventListener("input", (ev) => {
     d.duration_min = hv === "" && mv === "" ? null : (parseInt(hv, 10) || 0) * 60 + (parseInt(mv, 10) || 0);
   } else if (f === "weight" || f === "reps") {
     const r = d.exercises[xi].sets[si];
+    const g = isBlank(r) ? hintFor(xi, si) : null;
     r[f] = el.value.trim();
+    const other = f === "weight" ? "reps" : "weight";
+    if (g && r[f]) r[other] = g[other]; // changing one grey box logs the set: the other fills in
+    showRow(el.closest(".swipe"), xi, si, el);
     // A live set's time is when it was first complete (what the tick used to record).
     if (d.mode === "live" && !r.at && isComplete(r)) r.at = new Date().toISOString();
   }
   changed();
 });
+
+// ---- Grey suggestions (D68) ----
+function hintFor(xi, si) {
+  const d = editor.draft, ex = d.exercises[xi];
+  return d.mode === "edit" ? null : rowHint(ex, si, previousSets(workouts, ex.key, d.start, d.id), d.unit);
+}
+
+// Bring a row's two boxes in line with the draft without redrawing (keeps focus and keyboard).
+// `typing` is the box being typed in: its text is left alone. The rows below may be
+// suggesting this row's numbers, so their grey text follows.
+function showRow(row, xi, si, typing = null) {
+  const section = row.closest("[data-x]");
+  editor.draft.exercises[xi].sets.forEach((r, i) => {
+    if (i < si) return;
+    const g = isBlank(r) ? hintFor(xi, i) : null;
+    for (const f of ["weight", "reps"]) {
+      const el = section.querySelector(`.swipe[data-s="${i}"] input[data-f="${f}"]`);
+      if (!el) continue;
+      if (el !== typing && el.value !== r[f]) el.value = r[f];
+      el.placeholder = g?.[f] ?? "";
+    }
+  });
+}
+
+// Log a grey row as it stands. Returns false if it wasn't grey.
+function fillRow(el) {
+  const xi = Number(el.closest("[data-x]").dataset.x), si = Number(el.closest("[data-s]").dataset.s);
+  const d = editor.draft, r = d.exercises[xi].sets[si];
+  const g = isBlank(r) ? hintFor(xi, si) : null;
+  if (!g) return false;
+  Object.assign(r, g);
+  if (d.mode === "live" && !r.at) r.at = new Date().toISOString();
+  showRow(el.closest(".swipe"), xi, si);
+  changed();
+  refreshPrs();
+  return true;
+}
 
 // PRs are checked when a box is left (not on every keystroke, so typing "1" on the way to
 // "105" never buzzes), and only the set-number cells are redrawn.
@@ -613,6 +656,7 @@ document.addEventListener("keydown", (ev) => {
 $("editor").addEventListener("keydown", (ev) => {
   if (ev.key !== "Enter" || !ev.target.matches?.('input[data-f="weight"], input[data-f="reps"]')) return;
   ev.preventDefault();
+  fillRow(ev.target); // Next on a grey row logs it
   const fields = [...$("editor").querySelectorAll('input[data-f="weight"], input[data-f="reps"]')];
   const next = fields[fields.indexOf(ev.target) + 1];
   if (next) next.focus(); else ev.target.blur();
@@ -620,6 +664,8 @@ $("editor").addEventListener("keydown", (ev) => {
 
 $("editor").addEventListener("click", async (ev) => {
   if (swipeJustMoved) { swipeJustMoved = false; return; }
+  // A tap on a grey box logs that set and selects the number, so typing replaces it.
+  if (editor && !editor.summary && ev.target.matches?.('.setrow input') && fillRow(ev.target)) { ev.target.select(); return; }
   const b = ev.target.closest("[data-act]");
   if (!b || !editor) { closeSwipe(); return; }
   const d = editor.draft;
@@ -654,6 +700,7 @@ $("editor").addEventListener("click", async (ev) => {
     case "rpe": ex.sets[si].rpe = b.dataset.v === "" ? null : Number(b.dataset.v); break;
     case "setup": swap(ex.sets, si, si - 1); editor.setMenu = `${xi}:${si - 1}`; break;
     case "setdown": swap(ex.sets, si, si + 1); editor.setMenu = `${xi}:${si + 1}`; break;
+    case "clearset": Object.assign(ex.sets[si], { weight: "", reps: "", rpe: null, at: null }); editor.setMenu = null; break;
     case "delset": // no confirm for a single set (owner's choice, DESIGN D49)
       ex.sets.splice(si, 1); editor.setMenu = null; swipedRow = null;
       break;
@@ -714,7 +761,7 @@ $("editor").addEventListener("click", async (ev) => {
       try { $("editor").querySelector('[data-f="startt"]').showPicker(); } catch {} // opens the clock where the browser allows it
       return;
     case "wtips":
-      await uiAsk("Tips", "Hold an exercise to move it. Swipe a set left to delete it. Tap a set's number for its type, effort and order. Tap last time's set to copy it.", { yes: "Got it", no: null });
+      await uiAsk("Tips", "Hold an exercise to move it. Swipe a set left to delete it. Tap a set's number for its type, effort and order. Grey numbers are from last time and aren't saved: tap them to log that set, or type over them.", { yes: "Got it", no: null });
       return;
     case "discard": {
       // "Keep going" is the filled button on the right, where Finish usually is (D59).
@@ -922,13 +969,14 @@ async function saveEditor() {
   const d = editor.draft;
   const total = d.exercises.reduce((n, x) => n + keptRows(d, x).length, 0);
   const missing = incompleteRows(d).length;
+  const grey = d.exercises.reduce((n, x, xi) => n + x.sets.filter((r, si) => isBlank(r) && hintFor(xi, si)).length, 0);
   if (d.mode === "live") {
     // Finish never offers to cancel: with nothing to save it just says so (D59).
     if (!total) {
-      toast(missing ? `Add reps to ${missing === 1 ? "your set" : "your sets"} to save ${missing === 1 ? "it" : "them"}` : "Nothing logged yet: type a weight and reps first");
+      toast(missing ? `Add reps to ${missing === 1 ? "your set" : "your sets"} to save ${missing === 1 ? "it" : "them"}` : `Nothing logged yet: ${grey ? "tap a grey set to log it" : "type a weight and reps first"}`);
       return;
     }
-    const body = `${plural(total, "set")} will be saved.` + (missing ? ` ${plural(missing, "set")} without reps won't be saved.` : "");
+    const body = `${plural(total, "set")} will be saved.` + (missing ? ` ${plural(missing, "set")} without reps won't be saved.` : "") + (grey ? ` ${plural(grey, "grey set")} you didn't do won't be saved.` : "");
     if (!(await ask("Finish workout?", body, "Finish", false, "Keep going"))) return;
   } else if (!total) {
     toast("Add at least one set with reps");
@@ -1043,12 +1091,16 @@ function renderPicker() {
     <button class="primary" data-act="pkadd">Add ${n} exercise${n > 1 ? "s" : ""}</button>` : "";
 }
 
+// One empty row per set type given (at least one row). Warm-ups and drop sets stay what they
+// were; failure is something that happened, not a plan.
+const rowsFor = (types) => (types.length ? types : [null])
+  .map((t) => ({ ...blankRow(cortex.newId()), type: t === "warmup" || t === "drop" ? t : null }));
+
 function addSelected(asSuperset) {
   const d = editor.draft;
   const group = asSuperset && pickerSel.length > 1 ? cortex.newId().slice(0, 8) : null;
   for (const key of pickerSel) {
-    const n = Math.max(1, previousSets(workouts, key, d.start, d.id).length);
-    d.exercises.push({ key, notes: "", group, sets: Array.from({ length: n }, () => blankRow(cortex.newId())) });
+    d.exercises.push({ key, notes: "", group, sets: rowsFor(previousSets(workouts, key, d.start, d.id).map((s) => s.data?.type)) });
   }
   pickerSel = [];
   changed();

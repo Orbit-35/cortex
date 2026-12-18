@@ -422,6 +422,11 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
 - **Why:** the owner found the screen cluttered and unfinished-looking, only found Cancel at the bottom, and didn't like the card.
 - **Trade-off:** Cancel is nearer Finish than before, but takes two taps and a question, and can be undone for a day. Swipe, hold and set-number gestures are easier to miss now that the help line is in the menu.
 
+### D68. Empty sets suggest last time's numbers in grey
+- **Decision:** in a live or past workout an empty row shows, in grey, the same set from last time, or the row above it when there is none (`rowHint`, pure, `workouts.js`). Grey is never saved. Tapping a grey box, or the keyboard's Next on it, logs the row; typing in one box fills in the other. Landing on a box with Next logs nothing. Finish says how many grey sets won't be saved. The set menu has Clear, which makes a row grey again. An added exercise also keeps last time's warm-up and drop-set types, so a suggested warm-up isn't logged as a working set. Editing a saved workout suggests nothing.
+- **Why:** the owner wants sets to fill in by themselves like in Stronger. Truly pre-filled boxes would save sets that were never done, since D59 saves whatever is in the boxes and there is no ticking. Amends D59's "no greyed hints": those couldn't be logged with one tap.
+- **Trade-off:** typing only a new weight also logs last time's reps, so a set cut short needs its reps changed. Suggestions follow last time only: they never suggest going heavier.
+
 ## Security and hosting
 
 ### D16. No auth yet; tailnet only

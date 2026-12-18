@@ -4,7 +4,7 @@ import { showWeight, parseWeight, convert } from "../static/lifting/units.js";
 import { resolveExercises, newKey, slug, exerciseFor } from "../static/lifting/library.js";
 import {
   groupWorkouts, legacyPlan, commitPlan, draftFromWorkout, newDraft, blankRow,
-  previousSets, deletePlan, volumeKg, WORKOUT, draftPrs, incompleteRows, isComplete, moveExercise,
+  previousSets, deletePlan, volumeKg, WORKOUT, draftPrs, incompleteRows, isComplete, moveExercise, rowHint,
 } from "../static/lifting/workouts.js";
 import { prEvents } from "../static/lifting/stats.js";
 
@@ -46,6 +46,17 @@ assert.equal(grouped[1].exercises[0].sets.length, 2);
 assert.equal(volumeKg(grouped[1].exercises[0].sets), 800);
 assert.equal(previousSets(grouped, "bench_press", at(5, 0)).length, 2);
 assert.equal(previousSets(grouped, "bench_press", at(1, 0)).length, 0);
+{ // Grey suggestions (D68): last time's set, else the row above, else that row's own suggestion.
+  const prev = [{ value: 100, unit: "lb", data: { reps: 5 } }, { value: null, unit: null, data: { reps: 8 } }];
+  const blank = { weight: "", reps: "" };
+  const ex = { sets: [blank, blank, blank, { weight: "120", reps: "3" }, blank] };
+  assert.deepEqual(rowHint(ex, 0, prev, "lb"), { weight: "100", reps: "5" });
+  assert.deepEqual(rowHint(ex, 0, prev, "kg"), { weight: "45.4", reps: "5" });
+  assert.deepEqual(rowHint(ex, 1, prev, "lb"), { weight: "", reps: "8" }, "bodyweight");
+  assert.deepEqual(rowHint(ex, 2, prev, "lb"), { weight: "", reps: "8" });
+  assert.deepEqual(rowHint(ex, 4, prev, "lb"), { weight: "120", reps: "3" });
+  assert.equal(rowHint({ sets: [blank, blank] }, 1, [], "lb"), null);
+}
 
 // ---- live workout: every set with reps is saved (no ticking, D59), numbered 1..n ----
 const live = newDraft({ id: "w1", mode: "live", unit: "lb", start: at(10, 18), name: "Push" });

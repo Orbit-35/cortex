@@ -101,6 +101,18 @@ export function previousSets(workouts, key, beforeIso, excludeId) {
   return [];
 }
 
+// What an empty row would most likely be (D68): the same set last time, or else the row above
+// it today. { weight, reps } as typed text, or null. Only ever shown in grey: nothing is
+// logged until it's copied into the row.
+export const isBlank = (r) => !r.weight && !r.reps;
+export function rowHint(ex, si, prev, unit) {
+  const p = prev[si];
+  if (p && Number(p.data?.reps) > 0) return { weight: showWeight(p.value, p.unit, unit), reps: String(p.data.reps) };
+  if (si <= 0) return null;
+  const above = ex.sets[si - 1];
+  return isComplete(above) ? { weight: above.weight, reps: above.reps } : rowHint(ex, si - 1, prev, unit);
+}
+
 // Total volume of a list of sets, in kg: weight × reps.
 export const volumeKg = (sets) => sets.filter(isWorking).reduce((sum, s) => sum + toKg(s.value, s.unit) * (s.data?.reps || 0), 0);
 

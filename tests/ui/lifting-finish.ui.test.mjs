@@ -40,11 +40,13 @@ test("no checkmarks: a typed set is saved, PRs show while typing and in the summ
   assert.equal(await page.count('#editor [data-s="0"] .setno svg'), 1, "a trophy instead of the set number");
   assert.deepEqual(await page.eval(() => window.__buzz), [[30, 60, 30]], "one PR buzz");
 
-  // A second set with a weight but no reps, and no greyed-out hints anywhere.
+  // A second set with a weight but no reps (they fill in from the set above: clear them).
   await page.click('#editor [data-act="addset"]');
   await page.waitFor(W(1));
   await page.type(W(1), "100");
-  assert.deepEqual(await page.eval(() => [...document.querySelectorAll("#editor .setrow input")].map((i) => i.placeholder)), ["", "", "", ""], "no hints");
+  await page.type(R(1), "");
+  await page.key("Backspace");
+  assert.deepEqual(await page.eval(() => [...document.querySelectorAll("#editor .setrow input")].map((i) => i.placeholder)), ["", "", "", ""], "nothing grey in a set that was typed in");
   await page.shot("finish-typing");
 
   await page.click('#editor [data-act="save"]');
@@ -82,6 +84,8 @@ test("Finish with nothing to save says so and never offers to cancel", async () 
   assert.match(await toastText(page), /Nothing logged yet/);
 
   await page.type(W(0), "100");
+  await page.type(R(0), "");
+  await page.key("Backspace");
   await page.click('#editor [data-act="save"]');
   await new Promise((r) => setTimeout(r, 200));
   assert.equal(await askOpen(page), false, "still no dialog");
