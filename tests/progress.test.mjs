@@ -1,6 +1,6 @@
 // Run: node tests/progress.test.mjs
 import assert from "node:assert/strict";
-import { groupSets, prEvents, totals, milestone, OBJECTS } from "../static/lifting/progress.js";
+import { groupSets, prEvents, totals } from "../static/lifting/progress.js";
 import { resolveExercises, exerciseFor } from "../static/lifting/library.js";
 import { groupWorkouts } from "../static/lifting/workouts.js";
 
@@ -33,14 +33,4 @@ assert.equal(t.sets, 5);
 assert.equal(t.minutes, 240);
 assert.equal(t.volumeKg, 500 + 500 + 525 + 720 + 300);
 
-// Milestones.
-const m = milestone(612_000);
-assert.equal(m.last.name, "Space station");
-assert.equal(m.next.name, "Saturn V rocket");
-assert.ok(m.progress > 0.2 && m.progress < 0.22);
-assert.equal(m.journey[0].name, "Space station");
-assert.equal(Math.floor(m.journey.at(-1).times), 20400);   // 612 t / 30 kg Labrador
-assert.equal(milestone(0).last, null);
-assert.equal(milestone(1e12).next, null);
-for (let i = 1; i < OBJECTS.length; i++) assert.ok(OBJECTS[i].kg > OBJECTS[i - 1].kg, "objects sorted");
 console.log("progress.js: all tests passed");

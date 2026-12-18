@@ -50,44 +50,5 @@ export function totals(workouts) {
   return { workouts: workouts.length, volumeKg, sets, reps, minutes };
 }
 
-// Real-life objects to compare total volume with, lightest first. Weights are rough,
-// commonly cited figures in kg. icon = a Lucide name from core/icons.js.
-export const OBJECTS = [
-  { name: "Labrador", kg: 30, icon: "dog" },
-  { name: "Motorcycle", kg: 200, icon: "motorbike" },
-  { name: "Grand piano", kg: 450, icon: "piano" },
-  { name: "Horse", kg: 500, icon: "paw-print" },
-  { name: "Car", kg: 1_400, icon: "car" },
-  { name: "Pickup truck", kg: 2_500, icon: "truck" },
-  { name: "African elephant", kg: 6_000, icon: "paw-print" },
-  { name: "T. rex", kg: 8_000, icon: "bone" },
-  { name: "School bus", kg: 11_000, icon: "bus" },
-  { name: "Humpback whale", kg: 30_000, icon: "fish" },
-  { name: "Boeing 737", kg: 41_000, icon: "plane" },
-  { name: "Space shuttle", kg: 78_000, icon: "rocket" },
-  { name: "Blue whale", kg: 150_000, icon: "fish" },
-  { name: "Locomotive", kg: 200_000, icon: "train-front" },
-  { name: "Statue of Liberty", kg: 204_000, icon: "landmark" },
-  { name: "Space station", kg: 420_000, icon: "satellite" },
-  { name: "Saturn V rocket", kg: 2_900_000, icon: "rocket" },
-  { name: "Eiffel Tower", kg: 7_300_000, icon: "radio-tower" },
-  { name: "Titanic", kg: 52_000_000, icon: "ship" },
-  { name: "Aircraft carrier", kg: 100_000_000, icon: "anchor" },
-  { name: "Great Pyramid", kg: 5_900_000_000, icon: "pyramid" },
-];
-
-// Where total volume stands: the heaviest object passed, the next one, progress to it,
-// and the "journey" (how many times each passed object has been lifted).
-export function milestone(volumeKg) {
-  const passed = OBJECTS.filter((o) => volumeKg >= o.kg);
-  const next = OBJECTS.find((o) => volumeKg < o.kg) || null;
-  const last = passed.at(-1) || null;
-  return {
-    last, next,
-    progress: next ? volumeKg / next.kg : 1,
-    journey: passed.map((o) => ({ ...o, times: volumeKg / o.kg })).reverse(),
-  };
-}
-
 // Only sets on or after `fromIso` (null = all time).
 export const since = (sets, fromIso) => (fromIso ? sets.filter((s) => s.recorded_at >= fromIso) : sets);

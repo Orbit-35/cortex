@@ -12,7 +12,7 @@ import {
   EXERCISE, isSet, isWorking, groupWorkouts, legacyPlan, defaultName, previousSets, volumeKg,
   newDraft, blankRow, draftFromWorkout, keptRows, incompleteRows, isComplete, draftPrs, commitPlan, deletePlan, mergePlan, moveExercise,
 } from "/lifting/workouts.js";
-import { GROUPS, GROUP_LABEL, groupSets, prEvents, totals, milestone, since } from "/lifting/progress.js";
+import { GROUPS, GROUP_LABEL, groupSets, prEvents, totals, since } from "/lifting/progress.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -245,9 +245,10 @@ function editWorkout(id) {
 // replace: reuse the current history step (a reload that reopens the live workout).
 function openEditor(draft, original, { replace = false } = {}) {
   if (!draft) return;
-  // prs: row id -> PR kind (worked out, never stored); wmenu: workout options open;
+  // prs: row id -> PR kind (worked out, never stored); menu: the open ••• menu (an
+  // exercise's index, or "workout"); note/time: the workout note or start time is showing;
   // summary: shown after Finish instead of the sets.
-  editor = { draft, original, dirty: false, menu: null, notes: new Set(), setMenu: null, cueEdit: null, prs: new Map(), wmenu: false, summary: null };
+  editor = { draft, original, dirty: false, menu: null, notes: new Set(), setMenu: null, cueEdit: null, prs: new Map(), note: !!draft.notes, time: false, summary: null };
   history[replace ? "replaceState" : "pushState"]({ ui: "editor" }, "", location.hash);
   $("editor").hidden = false;
   $("editor").scrollTop = 0;
@@ -282,8 +283,9 @@ function openOverlay(ui) {
 
 addEventListener("popstate", (ev) => {
   const ui = ev.state?.ui;
-  cancelAsk(); // back gesture cancels an open question
   cancelDrag();
+  // The back gesture closes an open question, and nothing under it (D67).
+  if (cancelAsk() && editor && !ui) { history.pushState({ ui: "editor" }, "", location.hash); return; }
   if (editor && editor.menu != null && ui !== "exmenu") { editor.menu = null; renderEditor(); }
   while (stack.length && stack.at(-1) !== ui) $(OVERLAYS[stack.pop()]).hidden = true;
   if (!editor && !ui) document.body.style.overflow = "";
@@ -369,21 +371,23 @@ function renderEditor() {
   const scroll = body.scrollTop;
   editor.prs = draftPrs(d, workSets, editor.original);
   const title = live ? `<span data-clock="${esc(d.start)}">${fmtClock(Date.now() - new Date(d.start))}</span>`
-    : d.mode === "past" ? "Add past workout" : "Edit workout";
+    : d.mode === "past" ? "Past workout" : "Edit workout";
   const h = d.duration_min != null ? Math.floor(d.duration_min / 60) : "";
   const m = d.duration_min != null ? d.duration_min % 60 : "";
   const ss = supersetInfo(d.exercises);
 
   let html = `<div class="wrap">
-    <div class="sheet-top">
+    <div class="sheet-top ed-top">
       <button class="back" data-act="close" aria-label="Back">${icon("chevron-left")}</button>
       <div class="title">${title}<span id="edsync">${syncDot()}</span></div>
+      <button class="ghost dots${editor.menu === "workout" ? " on" : ""}" data-act="wmenu" aria-label="Workout options" aria-haspopup="true" aria-expanded="${editor.menu === "workout"}">${icon("ellipsis")}</button>
       <button class="primary sm" data-act="save">${live ? "Finish" : "Save"}</button>
+      ${editor.menu === "workout" ? workoutMenuHtml(d) : ""}
     </div>
     <div class="sheet-body">
       <input class="ed-name" data-f="name" value="${esc(d.name)}" aria-label="Workout name" autocomplete="off">
       ${live
-        ? `<div class="muted small">Started ${esc(new Date(d.start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))}</div>`
+        ? (editor.time ? `<label class="startt">Started at<input type="time" data-f="startt" value="${hhmm(d.start)}" required></label>` : "")
         : `<div class="fields" style="margin-top:8px">
              <label>Date<input type="date" data-f="date" max="${todayKey()}" value="${dayKey(d.start)}" required></label>
              <label>Duration<div class="dur">
@@ -391,7 +395,7 @@ function renderEditor() {
                <input data-f="dur_m" inputmode="numeric" placeholder="0" value="${m}" aria-label="Minutes"><span class="muted">min</span>
              </div></label>
            </div>`}
-      <textarea data-f="notes" rows="2" placeholder="Workout notes" style="margin-top:10px">${esc(d.notes)}</textarea>`;
+      ${editor.note ? `<textarea data-f="notes" rows="2" placeholder="Workout note" style="margin-top:10px">${esc(d.notes)}</textarea>` : ""}`;
 
   d.exercises.forEach((ex, xi) => {
     const def = exerciseFor(lib, ex.key);
@@ -412,9 +416,9 @@ function renderEditor() {
             <div class="ex-menu"><button class="secondary" data-act="cuecancel">Cancel</button><button class="primary sm" data-act="cuesave">Save cue</button></div></div>`
         : def.cue ? `<button class="cue" data-act="excue">${icon("pin")} ${esc(def.cue)}</button>` : ""}
       ${showNotes ? `<textarea data-f="exnotes" rows="1" placeholder="Notes for today's ${esc(def.name)}">${esc(ex.notes)}</textarea>` : ""}
-      <div class="grid ${live ? "live" : "edit"}">
-        <div class="ghead">Set</div><div class="ghead l">Previous</div><div class="ghead">${esc(d.unit)}</div><div class="ghead">Reps</div>
-      </div>`;
+      ${xi === 0 /* the columns are the same all the way down: name them once (D67) */ ? `<div class="grid ${live ? "live" : "edit"}">
+        <div></div><div class="ghead l">Previous</div><div class="ghead">${esc(d.unit)}</div><div class="ghead">Reps</div>
+      </div>` : ""}`;
     ex.sets.forEach((r, si) => {
       // No ticking and no greyed-out hints (D59): what's typed is what's saved. The
       // Previous column copies last time's set in one tap.
@@ -424,7 +428,7 @@ function renderEditor() {
         <button class="trash" data-act="delset" aria-label="Delete set" tabindex="-1">${icon("trash-2")}</button>
         <div class="grid setrow ${live ? "live" : "edit"}">
           <button class="setno t-${r.type || "normal"}" data-act="setmenu" aria-label="Set ${esc(label)} options${editor.prs.has(r.id) ? ", personal record" : ""}">${setNoHtml(r, label)}</button>
-          <button class="prev" data-act="useprev" ${p ? "" : "disabled"}>${p ? esc(setText(p)) : "—"}</button>
+          <button class="prev" data-act="useprev" ${p ? "" : "disabled"}>${p ? esc(setText(p)) : ""}</button>
           <input data-f="weight" inputmode="decimal" enterkeyhint="next" value="${esc(r.weight)}" aria-label="Weight">
           <input data-f="reps" inputmode="numeric" enterkeyhint="next" value="${esc(r.reps)}" aria-label="Reps">
         </div>
@@ -444,19 +448,10 @@ function renderEditor() {
           </div></div>`;
       }
     });
-    html += `<button class="addset" data-act="addset">+ Add set</button></section>`;
+    html += `<button class="addset" data-act="addset">${icon("plus")} Add set</button></section>`;
   });
 
-  html += `<div class="addex"><button class="secondary" data-act="addex">+ Add exercises</button></div>
-    <p class="muted small" style="text-align:center">Hold an exercise to move it · swipe a set left to delete it · tap a set's number for type, effort and order</p>
-    <div style="margin-top:20px;text-align:center">
-      ${live ? (editor.wmenu
-        // Cancel sits behind "Workout options", far from Finish, and asks first (D59).
-        ? `<div class="wmenu"><button class="ghost" data-act="wmenu" aria-expanded="true">${icon("chevron-up")} Hide options</button>
-             <button class="ghost danger" data-act="discard">${icon("x")} Cancel workout</button></div>`
-        : `<button class="ghost" data-act="wmenu" aria-expanded="false">${icon("ellipsis")} Workout options</button>`) : ""}
-      ${d.mode === "edit" ? `<button class="ghost danger" data-act="delete">Delete workout</button>` : ""}
-    </div>
+  html += `<div class="addex"><button class="secondary" data-act="addex">${icon("plus")} Add exercises</button></div>
     </div></div>`;
   body.innerHTML = html;
   body.scrollTop = scroll;
@@ -468,7 +463,7 @@ function renderEditor() {
 function placeExMenu(body) {
   const pop = body.querySelector(".exmenu-pop");
   if (!pop) return;
-  const head = pop.closest(".ex-head").getBoundingClientRect();
+  const head = pop.closest(".ex-head, .sheet-top").getBoundingClientRect();
   const top = body.querySelector(".sheet-top")?.getBoundingClientRect().bottom || 0;
   const below = innerHeight - head.bottom - 8, above = head.top - top - 8, h = pop.offsetHeight;
   const up = h > below && above > below;
@@ -491,6 +486,37 @@ function exMenuHtml(ex, xi, count, def, s) {
       <hr>
       ${item("exremove", "trash-2", "Remove exercise", "danger")}
     </div>`;
+}
+
+// The workout's own ••• menu, at the top next to Finish (D67). Same popup as an exercise's.
+function workoutMenuHtml(d) {
+  const item = (act, ic, label, cls = "") => `<button class="${cls}" data-act="${act}">${icon(ic)}<span>${label}</span></button>`;
+  return `<button class="exmenu-back" data-act="menuclose" aria-label="Close menu"></button>
+    <div class="exmenu-pop" role="group" aria-label="Workout options">
+      ${item("wnote", "notebook-pen", `${d.notes ? "Edit" : "Add"} workout note`)}
+      ${d.mode === "live" ? item("wtime", "clock", "Change start time") : ""}
+      ${item("wtips", "info", "Tips")}
+      ${d.mode === "past" ? "" : "<hr>"}
+      ${d.mode === "live" ? item("discard", "x", "Cancel workout", "danger") : ""}
+      ${d.mode === "edit" ? item("delete", "trash-2", "Delete workout", "danger") : ""}
+    </div>`;
+}
+
+const hhmm = (iso) => { const t = new Date(iso); return `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`; };
+
+// "I forgot to press Start": a new start time for the live workout, always in the past and at
+// most 12 hours ago (so just after midnight, 23:50 means yesterday), and not after a set
+// that's already logged. Returns { iso } or { error }.
+function startAt(value, d, now = new Date()) {
+  const error = "Pick a time in the last 12 hours";
+  const [h, m] = value.split(":").map(Number);
+  if (!value || !Number.isInteger(h) || !Number.isInteger(m)) return { error };
+  const t = new Date(now);
+  t.setHours(h, m, 0, 0);
+  if (t > now) t.setDate(t.getDate() - 1);
+  if (now - t >= 12 * 3600e3 + 60e3) return { error };
+  if (d.exercises.some((x) => x.sets.some((r) => r.at && new Date(r.at) < t))) return { error: "That's after a set you already logged" };
+  return { iso: t.toISOString() };
 }
 
 // The menu has its own history step, so the back gesture closes just the menu. Closing it
@@ -519,7 +545,7 @@ $("editor").addEventListener("input", (ev) => {
   if (f === "name") d.name = el.value;
   else if (f === "notes") d.notes = el.value;
   else if (f === "exnotes") d.exercises[xi].notes = el.value;
-  else if (f === "cue") return; // saved with the "Save cue" button
+  else if (f === "cue" || f === "startt") return; // saved with "Save cue" / when the box is left
   else if (f === "date") {
     if (!el.value) return;
     const old = new Date(d.start);
@@ -542,9 +568,39 @@ $("editor").addEventListener("input", (ev) => {
 // PRs are checked when a box is left (not on every keystroke, so typing "1" on the way to
 // "105" never buzzes), and only the set-number cells are redrawn.
 $("editor").addEventListener("change", (ev) => {
+  if (editor && !editor.summary && ev.target.dataset?.f === "startt") {
+    // With a keyboard this fires on every digit, so nothing is redrawn here and a half-typed
+    // time that isn't valid goes back to the start from before. Leaving the box complains.
+    const d = editor.draft;
+    d.start = startAt(ev.target.value, d).iso || editor.startWas;
+    const clock = $("editor").querySelector(".sheet-top [data-clock]");
+    clock.dataset.clock = d.start;
+    clock.textContent = fmtClock(Date.now() - new Date(d.start));
+    changed();
+    return;
+  }
   if (!editor || editor.summary || !ev.target.matches?.('input[data-f="weight"], input[data-f="reps"]')) return;
   refreshPrs();
 });
+
+$("editor").addEventListener("focusin", (ev) => {
+  if (editor && ev.target.dataset?.f === "startt") editor.startWas = editor.draft.start;
+});
+$("editor").addEventListener("focusout", (ev) => {
+  if (!editor || editor.summary || ev.target.dataset?.f !== "startt") return;
+  const { error } = hhmm(editor.draft.start) === ev.target.value ? {} : startAt(ev.target.value, editor.draft);
+  if (error) toast(error);
+  ev.target.value = hhmm(editor.draft.start);
+});
+
+// A double tap on a menu item: the second tap would land on whatever the first one opened
+// (the question's backdrop, the name box). Ignore it: same spot, within 350 ms.
+let picked = null; // { x, y, t }
+for (const type of ["mousedown", "click"]) document.addEventListener(type, (ev) => {
+  if (!picked || ev.timeStamp - picked.t > 350 || Math.hypot(ev.clientX - picked.x, ev.clientY - picked.y) > 24) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+}, true);
 
 const swap = (arr, i, j) => { [arr[i], arr[j]] = [arr[j], arr[i]]; };
 
@@ -575,6 +631,7 @@ $("editor").addEventListener("click", async (ev) => {
   if (b.closest(".exmenu-pop")) {
     // Close the ••• menu, then do the item, once: a second tap while it closes does nothing.
     if (menuClosing) return;
+    if (ev.detail) picked = { x: ev.clientX, y: ev.clientY, t: ev.timeStamp }; // detail 0 = keyboard
     await closeExMenu();
     if (!editor || editor.draft !== d) return;
   }
@@ -646,7 +703,19 @@ $("editor").addEventListener("click", async (ev) => {
       d.exercises.splice(xi, 1);
       resetMenus();
       break;
-    case "wmenu": editor.wmenu = !editor.wmenu; renderEditor(); return;
+    case "wmenu":
+      if (editor.menu != null || menuClosing) { closeExMenu(); return; }
+      editor.menu = "workout";
+      history.pushState({ ui: "exmenu" }, "", location.hash);
+      renderEditor();
+      return;
+    case "wnote": editor.note = true; renderEditor(); focusField("notes"); return;
+    case "wtime": editor.time = true; renderEditor(); focusField("startt");
+      try { $("editor").querySelector('[data-f="startt"]').showPicker(); } catch {} // opens the clock where the browser allows it
+      return;
+    case "wtips":
+      await uiAsk("Tips", "Hold an exercise to move it. Swipe a set left to delete it. Tap a set's number for its type, effort and order. Tap last time's set to copy it.", { yes: "Got it", no: null });
+      return;
     case "discard": {
       // "Keep going" is the filled button on the right, where Finish usually is (D59).
       const n = d.exercises.reduce((k, x) => k + x.sets.filter((r) => r.weight || r.reps).length, 0);
@@ -671,6 +740,11 @@ $("editor").addEventListener("click", async (ev) => {
   changed();
   renderEditor();
 });
+
+function focusField(f) {
+  $("editor").scrollTop = 0;
+  $("editor").querySelector(`[data-f="${f}"]`)?.focus();
+}
 
 function resetMenus() {
   editor.menu = null; editor.notes.clear(); editor.setMenu = null; editor.cueEdit = null;
@@ -1007,7 +1081,6 @@ $("picker").addEventListener("click", async (ev) => {
 
 const RANGES = { "4w": ["4 weeks", 28], "3m": ["3 months", 91], "1y": ["1 year", 365], all: ["All time", null] };
 let range = "3m";
-let journeyOpen = false;
 const fmtBig = (n) => Math.round(n).toLocaleString();
 
 function renderProgress() {
@@ -1015,7 +1088,6 @@ function renderProgress() {
   if (!sets.length) { el.innerHTML = `<p class="empty">Log a workout and your progress shows up here.</p>`; return; }
   const t = totals(workouts);
   const vol = convert(t.volumeKg, "kg", unit);
-  const ms = milestone(t.volumeKg);
   const days = RANGES[range][1];
   const fromIso = days ? new Date(Date.now() - days * 864e5).toISOString() : null;
   const groups = groupSets(since(workSets, fromIso), (k) => exerciseFor(lib, k));
@@ -1039,17 +1111,6 @@ function renderProgress() {
     </div>
     <div class="muted small" style="margin-top:8px">${plural(t.sets, "set")} · ${plural(t.reps, "rep")}</div>
 
-    ${vol ? `<div class="card milestone">
-      <div class="k">You've lifted</div>
-      <div class="v">${fmtBig(vol)} ${unit}</div>
-      ${ms.last ? `<div>That's <b>${fmtTimes(t.volumeKg / ms.last.kg)} × ${esc(ms.last.name)}</b> ${icon(ms.last.icon)}</div>` : ""}
-      ${ms.next ? `<div class="bar" role="progressbar" aria-valuenow="${Math.round(ms.progress * 100)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${(ms.progress * 100).toFixed(1)}%"></span></div>
-        <div class="muted small">Next: ${icon(ms.next.icon)} ${esc(ms.next.name)} (${fmtBig(convert(ms.next.kg, "kg", unit))} ${unit}) · ${Math.floor(ms.progress * 100)}%</div>` : ""}
-      ${ms.journey.length ? `<button class="ghost" data-act="journey" style="padding:0;margin-top:6px">${journeyOpen ? "Hide" : "See"} your journey ${icon(journeyOpen ? "chevron-up" : "chevron-down")}</button>` : ""}
-      ${journeyOpen ? `<ul class="list journey">${ms.journey.map((o) =>
-        `<li><span>${icon(o.icon)} ${esc(o.name)} <span class="muted small">${fmtBig(convert(o.kg, "kg", unit))} ${unit}</span></span><b>${fmtTimes(o.times)}×</b></li>`).join("")}</ul>` : ""}
-    </div>` : "" /* bodyweight only: no "You've lifted 0 lb" (D57) */}
-
     <h2>Muscles worked</h2>
     <div class="chips" role="group" aria-label="Time range">${Object.entries(RANGES).map(([k, [label]]) =>
       `<button class="chip${k === range ? " on" : ""}" data-range="${k}">${label}</button>`).join("")}</div>
@@ -1065,9 +1126,6 @@ function renderProgress() {
       <span class="val">${x.best ? `${fmtW(x.best.e1rm)} ${unit}<br><span class="muted small">est. 1RM</span>`
         : x.mostReps ? `${fmtNum(x.mostReps)} reps<br><span class="muted small">most in a set</span>` : ""}</span></button></li>`).join("")}</ul>`;
 }
-
-// 2.2 -> "2.2", 1234.5 -> "1,235", 0.4 -> "0.4"
-const fmtTimes = (n) => (n >= 100 ? fmtBig(n) : fmtNum(Math.round(n * 10) / 10));
 
 // Radar chart: one axis per group, rings at 25/50/75/100% of the busiest group.
 function radarSvg(groups) {
@@ -1124,7 +1182,6 @@ function splitHtml(groups) {
 $("view-progress").addEventListener("click", (ev) => {
   const r = ev.target.closest("[data-range]")?.dataset.range;
   if (r) { range = r; renderProgress(); return; }
-  if (ev.target.closest("[data-act=journey]")) { journeyOpen = !journeyOpen; renderProgress(); return; }
   const k = ev.target.closest("[data-key]")?.dataset.key;
   if (k) openExercise(k);
 });

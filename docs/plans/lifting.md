@@ -53,13 +53,13 @@ Part of [the master plan](../PLAN.md). The research is in [docs/research/lifting
   - 🗑 → `trash-2`: 353
   - ↑↓ → `chevron-up` / `chevron-down`: 371-372
   - ✓ → `check`: 1172
-  - the milestone icons in `progress.js` `OBJECTS` → Lucide names
+  - the milestone icons in `progress.js` `OBJECTS` → Lucide names (removed since, D67)
 - **Rules:**
   - Never pass `icon()` output through `esc()`.
   - Toasts stay plain text.
   - Icon-only buttons keep an `aria-label`.
 - **Tests:**
-  - `icons.test.mjs`: every `OBJECTS` icon exists, and the aria handling is right.
+  - `icons.test.mjs`: the aria handling is right.
   - `no-emoji.test.mjs`: scans `static/**` for `\p{Extended_Pictographic}`.
 
 ## Phase 2: workout editor

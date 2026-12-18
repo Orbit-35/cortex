@@ -78,17 +78,17 @@ Planned with the owner for the next session. Today a server-refused entry disapp
 - **Bug:** the mic stays in use after leaving the tuner. The mic must only be on while the Tuner tab shows.
 
 **Look and feel (all apps), next after the Guitar tabs:**
-- No pink for now. Each app gets its **own colour**: soft or pastel, slightly lighter, not bright and vibrant.
-- It feels AI-generated rather than like a real app. The workout screen feels cluttered and messy even with few buttons. Needs a proper design pass: spacing, fewer borders and labels, calmer type.
+- **Done (D65):** no pink for now. Each app gets its **own colour**: soft or pastel, slightly lighter, not bright and vibrant.
+- **Workout screen done (D67), other screens still to do:** it feels AI-generated rather than like a real app. The workout screen feels cluttered and messy even with few buttons. Needs a proper design pass: spacing, fewer borders and labels, calmer type.
 
 **Lifting:**
-- "Workout options" is at the bottom of the workout and only has Cancel, shown inline with no popup. Move it to the **top** as a ••• popup like the exercise menu, with more than Cancel in it.
+- **Done (D67):** "Workout options" is at the bottom of the workout and only has Cancel, shown inline with no popup. Move it to the **top** as a ••• popup like the exercise menu, with more than Cancel in it.
 - **Auto-fill sets** like Stronger: new sets start filled with last time's weight and reps, instead of only showing them as Previous.
 - **Routines:** save a set of exercises as "Pull day A" and start a workout with them already added.
 - Maybe: custom charts, and a muscles-worked view.
 - Where's a chart of workouts over time? Is the heat map enough?
 - Profile and Bodyweight aren't finished (Stage 5).
-- Still doesn't like the "You've lifted" card: remove or rethink it.
+- **Done (D67, removed):** still doesn't like the "You've lifted" card.
 
 **Other:**
 - Notes and clipboard app (already in IDEAS.md): copy and paste between phone and PC.

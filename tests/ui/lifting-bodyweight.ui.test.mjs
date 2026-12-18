@@ -80,7 +80,7 @@ test("narrow phone: the chosen chart chip is scrolled into view", async () => {
   await page.shot("bodyweight-small-chips");
 });
 
-test("bodyweight only: Progress shows no 0 lb volume or milestone", async () => {
+test("bodyweight only: Progress shows no 0 lb volume", async () => {
   const { startServer } = await import("../lib/server.mjs");
   const { seedServer, workout, daysAgo } = await import("./lib/seed.mjs");
   const server = await startServer();
@@ -92,7 +92,6 @@ test("bodyweight only: Progress shows no 0 lb volume or milestone", async () => 
     await page.waitFor("#view-progress .tiles");
     const text = await page.text("#view-progress");
     assert.doesNotMatch(text, /\b0 (lb|kg)\b/, text.slice(0, 300));
-    assert.equal(await page.count("#view-progress .milestone"), 0, "no milestone card without weight");
     assert.match(text, /18 reps/);
     await page.shot("bodyweight-only-progress");
   } finally { await server.stop(); }

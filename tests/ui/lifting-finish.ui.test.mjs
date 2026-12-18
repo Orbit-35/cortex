@@ -1,5 +1,5 @@
 // Finishing and cancelling a live workout (DESIGN D59): no ticking, a set you typed is
-// saved; Finish never offers to cancel; Cancel sits behind "Workout options", asks with
+// saved; Finish never offers to cancel; Cancel sits in the workout's ••• menu, asks with
 // "Keep going" where Finish usually is, and can be undone for a day.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -90,13 +90,13 @@ test("Finish with nothing to save says so and never offers to cancel", async () 
   assert.equal(JSON.parse(await page.eval(() => localStorage.getItem("cortex.lifting.live"))).exercises[0].sets[0].weight, "100", "and is still kept");
 });
 
-test("Cancel is behind Workout options, asks with Keep going on the right, and can be undone", async () => {
+test("Cancel is in the workout's menu, asks with Keep going on the right, and can be undone", async () => {
   let page = await app.device();
   await startBench(page);
   await page.type(W(0), "100");
   await page.type(R(0), "5");
 
-  assert.equal(await page.count('#editor [data-act="discard"]'), 0, "no Cancel button until options are opened");
+  assert.equal(await page.count('#editor [data-act="discard"]'), 0, "no Cancel button until the menu is opened");
   await page.click('#editor [data-act="wmenu"]');
   await page.waitFor('#editor [data-act="discard"]');
 
@@ -118,6 +118,7 @@ test("Cancel is behind Workout options, asks with Keep going on the right, and c
   assert.equal(await val(page, R(0)), "5");
 
   // Cancel for real, then Undo from the toast.
+  await page.click('#editor [data-act="wmenu"]');
   await page.click('#editor [data-act="discard"]');
   await page.waitFor(".cx-ask-box");
   await page.click(".cx-yes");

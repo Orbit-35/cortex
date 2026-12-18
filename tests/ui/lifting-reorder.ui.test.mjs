@@ -114,14 +114,18 @@ test("Back during a drag cancels it cleanly", async () => {
   assert.equal(await page.count("#editor .lifted"), 0);
 });
 
-test("the menu no longer has Move up / Move down, and the hint says how to move", async () => {
+test("the menu no longer has Move up / Move down, and Tips says how to move", async () => {
   const page = await workout(["bench_press", "squat"]);
   await page.tap('#editor section.ex[data-x="1"] [data-act="exmenu"]');
   await page.waitFor("#editor .exmenu-pop");
   const items = await page.eval(() => [...document.querySelectorAll("#editor .exmenu-pop button")].map((b) => b.innerText.trim()));
   assert.ok(!items.some((t) => /Move/.test(t)), items.join(", "));
   await page.back();
-  assert.match(await page.eval(() => document.getElementById("editor").innerText), /Hold an exercise to move it/);
+  await page.waitFor(() => !document.querySelector("#editor .exmenu-pop"));
+  await page.click('#editor [data-act="wmenu"]');
+  await page.click('#editor [data-act="wtips"]');
+  await page.waitFor(".cx-ask-box");
+  assert.match(await page.text(".cx-ask-box"), /Hold an exercise to move it/);
 });
 
 test("holding a card at the bottom edge scrolls to the end of the list and stops there", async () => {

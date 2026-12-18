@@ -175,7 +175,7 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
 - **Why:** one piece of code, consistent everywhere. Per-session points (not per set) keep the chart readable; the per-set detail is in the history list right below.
 - **Trade-off:** none left: the Progress tab became the overview (D31) and links into this view from "Top lifts".
 
-### D31. Progress overview: lifetime totals, milestones, muscle balance
+### D31. Progress overview: lifetime totals, milestones, muscle balance (milestones removed in D67)
 - **Decision:** the Progress tab shows lifetime tiles (workouts, volume, PRs, time training), a volume milestone against real-world objects with a "journey" list, a radar chart and a donut of sets per muscle group (range: 4 weeks / 3 months / 1 year / all), and top lifts (most-trained exercises with best est. 1RM). The maths is in `static/lifting/progress.js`, tested.
 - **Why:** answers "where do I stand" at a glance. Radar shows balance (shape), the donut shows share (%), which is why both exist.
 - **Trade-off:** lifetime numbers only count what's in Cortex (see the Stronger baseline idea, on hold).
@@ -190,7 +190,7 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
 - **Why:** stays correct after edits, deletes and merges, and old PRs that were later beaten still count.
 - **Trade-off:** cost grows with history (fine for thousands of sets; cache it if it ever gets slow).
 
-### D34. Volume milestones use rough, commonly cited weights (icons are Lucide names since D51)
+### D34. Volume milestones use rough, commonly cited weights (icons are Lucide names since D51) (Superseded: removed in D67)
 - **Decision:** a fixed list of ~20 objects from a Labrador (30 kg) to the Great Pyramid in `progress.js`, with our own selection and wording.
 - **Why:** fun, and only needs to be roughly right.
 - **Trade-off:** the figures are approximate; changing the list changes everyone's "next milestone".
@@ -413,6 +413,14 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
 - **Decision:** the mic opens only after a first tap on the page and once the Tuner has been showing for 0.8 s. The listening audio engine has no sound output (`sinkId: { type: "none" }`) and is closed whenever listening stops. The reference tone has its own engine, closed when the tone ends or the Tuner is left. Amends D47 and D64 (listening started at once; only leaving the page closed the engine).
 - **Why:** the owner's music was muted by an accidental tap on Tuner and stayed muted after leaving. Chrome's Android source shows it can put the phone in call mode while a mic is open, and that sound outputs opened during it count as call audio. Ours kept running after the mic closed. That is the likely cause, not proven: it can't be reproduced without the phone.
 - **Trade-off:** one extra tap when Guitar opens straight on the Tuner, and a short wait. While really tuning, the phone may still mute music; a web page can't control that. The native app can (Audio plans).
+
+### D67. A calmer workout screen; workout options at the top
+- **Decision (menu):** the workout has its own ••• next to Finish, using the same popup as an exercise's (D61): add or edit the workout note, change the start time (live only, within the last 12 hours), Tips, and Cancel workout (live) or Delete workout (saved), each still asking first. Replaces D59's "Workout options" at the bottom.
+- **Decision (screen):** shown only when wanted: the note box (once there is a note or it's asked for), the start time (from the menu), the gesture help (Tips). Column names appear once, on the first exercise. Boxes have a fill and no outline, "Add set" is plain text, exercise names are in the text colour, so the accent is left for Finish.
+- **Decision (back and double taps):** the back gesture closes an open question or message and nothing under it. A second tap on the same spot within 350 ms of picking a menu item is ignored, so it can't dismiss what the first tap opened. A start time can't be after a set that's already logged.
+- **Decision (Progress):** the "You've lifted" card, its list of objects and its 17 icons are gone. Total volume is still in the tiles.
+- **Why:** the owner found the screen cluttered and unfinished-looking, only found Cancel at the bottom, and didn't like the card.
+- **Trade-off:** Cancel is nearer Finish than before, but takes two taps and a question, and can be undone for a day. Swipe, hold and set-number gestures are easier to miss now that the help line is in the menu.
 
 ## Security and hosting
 

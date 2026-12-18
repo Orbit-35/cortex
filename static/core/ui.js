@@ -59,20 +59,21 @@ function mount() {
 }
 
 // Ask a yes/no question. Resolves true only on the yes button.
-// danger: red yes-button. no: label for the safe button (say what it keeps, e.g. "Keep going").
+// danger: red yes-button. no: label for the safe button (say what it keeps, e.g. "Keep going"),
+// or null for a message with just one button.
 // safeRight: the safe button is the filled one on the right, where "Finish" or "Save" usually
 // sits, and yes is an outlined button on the left. For questions that are easy to say yes to
 // by habit and costly to get wrong (cancelling a workout, DESIGN D59).
 export function ask(title, body = "", { yes = "OK", no = "Cancel", danger = false, safeRight = false } = {}) {
   mount();
   done?.(false);
-  const noBtn = `<button class="cx-no" data-a="0">${esc(no)}</button>`;
+  const noBtn = no === null ? "" : `<button class="cx-no" data-a="0">${esc(no)}</button>`;
   const yesBtn = `<button class="cx-yes${danger ? " cx-danger" : ""}" data-a="1">${esc(yes)}</button>`;
   root.innerHTML = `<div class="cx-ask-box${safeRight ? " cx-safe" : ""}" role="alertdialog" aria-modal="true" aria-labelledby="cx-ask-t">
     <div class="cx-ask-t" id="cx-ask-t">${esc(title)}</div>${body ? `<p>${esc(body)}</p>` : ""}
     <div class="cx-ask-btns">${safeRight ? yesBtn + noBtn : noBtn + yesBtn}</div></div>`;
   root.hidden = false;
-  root.querySelector('[data-a="0"]').focus();
+  (root.querySelector('[data-a="0"]') || root.querySelector("[data-a]")).focus();
   return new Promise((res) => { done = (v) => { root.hidden = true; done = null; res(v); }; });
 }
 
