@@ -98,3 +98,70 @@ test("editing a saved workout suggests nothing", async () => {
   await page.click('#editor [data-x="0"] [data-act="addset"]');
   assert.equal((await rows(page)).at(-1), " x ");
 });
+
+test("corrections never leave or bring back numbers nobody typed", async () => {
+  const page = await app.device();
+  await start(page, "squat");
+  const wipe = async (f) => { await page.type(sel(0, 0, f), ""); await page.key("Backspace"); };
+  const grey = (await rows(page))[0];
+  // Type a weight, then erase it: the reps that filled in go too.
+  await page.type(sel(0, 0, "weight"), "3");
+  await page.key("Backspace");
+  assert.deepEqual(await rows(page), [grey]);
+  assert.equal((await draft(page)).exercises[0].sets[0].at, null);
+  // Same after a tap.
+  await page.tap(sel(0, 0, "weight"));
+  await page.key("Backspace");
+  assert.deepEqual(await rows(page), [grey]);
+  // Bodyweight today: typed reps stay without the weight, also when they're corrected.
+  await page.type(sel(0, 0, "reps"), "10");
+  await wipe("weight");
+  assert.deepEqual(await rows(page), [" x 10"]);
+  await wipe("reps");
+  await page.send("Input.insertText", { text: "12" });
+  assert.deepEqual(await rows(page), [" x 12"], "the old weight doesn't come back");
+});
+
+test("a double tap on Clear, or a tap on a swiped-open row, logs nothing", async () => {
+  const page = await app.device();
+  await start(page, "squat", "bench_press");
+  await page.tap(sel(0, 0, "weight"));
+  await page.click('#editor [data-x="0"] [data-act="setmenu"]');
+  const at = await page.center('#editor [data-act="clearset"]');
+  for (let i = 0; i < 2; i++) {
+    await page.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await page.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  const logged = async () => (await draft(page)).exercises.flatMap((x) => x.sets).filter((r) => r.weight || r.reps).length;
+  assert.equal(await logged(), 0);
+  await page.drag('#editor [data-x="1"] .swipe[data-s="0"] .setrow', { dx: -120 });
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(await page.count("#editor .swipe.open"), 1);
+  await page.tap(sel(1, 0, "weight"));
+  assert.equal(await page.count("#editor .swipe.open"), 0);
+  assert.equal(await logged(), 0);
+});
+
+test("grey numbers follow a new date, and what's shown is what's logged", async () => {
+  const page = await app.device();
+  await page.goto("/lifting/");
+  await page.waitFor(".wcard");
+  await page.syncIdle();
+  await page.click('[data-act="past"]');
+  await page.click('[data-act="addex"]');
+  await page.waitFor('.pkitem[data-key="bench_press"]');
+  await page.click('.pkitem[data-key="bench_press"]');
+  await page.click('[data-act="pkadd"]');
+  await page.waitFor(sel(0, 0, "reps"));
+  assert.match((await rows(page))[0], /^\(/);
+  await page.eval(() => {
+    const el = document.querySelector('[data-f="date"]'), t = new Date(Date.now() - 30 * 864e5);
+    el.value = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  });
+  assert.equal((await rows(page))[0], " x ", "a month ago there was no last time");
+  await page.tap(sel(0, 0, "weight"));
+  assert.equal((await rows(page))[0], " x ");
+});

@@ -175,6 +175,8 @@
   .prev { padding: 0; color: var(--muted); font-size: 14px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .setrow input { min-height: 44px; padding: 8px 4px; text-align: center; font-size: 18px; font-variant-numeric: tabular-nums; background: var(--card2); border-color: transparent; }
   .setrow input::placeholder { color: var(--muted); opacity: .75; }
+  .routines { margin-top: 10px; }
+  .rt-acts { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
   .restore { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 6px; }
   .summary .sum-name { margin-top: 4px; }
   .summary .tiles { margin-top: 12px; }
@@ -350,6 +352,7 @@
 <section class="sheet cx-anim-up" id="picker" hidden aria-label="Choose exercise"></section>
 <section class="sheet cx-anim-up" id="exsheet" hidden aria-label="Exercise"></section>
 <section class="sheet cx-anim-up" id="exedit" hidden aria-label="Edit exercise"></section>
+<section class="sheet cx-anim-up" id="routine" hidden aria-label="Routine"></section>
 <section class="sheet cx-anim-up" id="settings" hidden aria-label="Settings"></section>
 
 <script type="module" src="/lifting/app.js"></script>

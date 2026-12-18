@@ -27,6 +27,11 @@ assert.equal(prKind(E(90, 3, t(6, 10)), sets), "e1rm");
 assert.equal(prKind(E(65, 8, t(6, 10)), sets), "reps");     // heavier 8 than before, lower e1RM than 80x3
 assert.equal(prKind(E(70, 2, t(6, 10)), sets), "reps");     // first-ever double
 assert.equal(prKind(E(70, 5, t(6, 10)), sets), null);       // tie isn't a PR
+{ // 100 lb logged again as its rounded 45.4 kg isn't a PR; a real half kilo is (D68).
+  const lb = [{ value: 100, unit: "lb", data: { reps: 5 }, recorded_at: t(1, 10) }];
+  assert.equal(prKind(E(45.4, 5, t(2, 10)), lb), null);
+  assert.equal(prKind(E(45.9, 5, t(2, 10)), lb), "e1rm");
+}
 assert.equal(prKind(E(60, 5, t(6, 10)), []), null);         // first set ever isn't announced
 
 // Units: a 225 lb set and a 102.06 kg set are the same lift.

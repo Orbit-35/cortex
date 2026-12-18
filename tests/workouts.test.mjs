@@ -56,6 +56,12 @@ assert.equal(previousSets(grouped, "bench_press", at(1, 0)).length, 0);
   assert.deepEqual(rowHint(ex, 2, prev, "lb"), { weight: "", reps: "8" });
   assert.deepEqual(rowHint(ex, 4, prev, "lb"), { weight: "120", reps: "3" });
   assert.equal(rowHint({ sets: [blank, blank] }, 1, [], "lb"), null);
+  // Warm-ups only match warm-ups.
+  const warm = { ...blank, type: "warmup" };
+  const mixed = [{ value: 45, unit: "lb", data: { reps: 10, type: "warmup" } }, { value: 100, unit: "lb", data: { reps: 5 } }];
+  assert.equal(rowHint({ sets: [blank, warm] }, 0, mixed, "lb").weight, "100");
+  assert.equal(rowHint({ sets: [blank, warm] }, 1, mixed, "lb").weight, "45");
+  assert.equal(rowHint({ sets: [blank, warm] }, 1, prev, "lb"), null);
 }
 
 // ---- live workout: every set with reps is saved (no ticking, D59), numbered 1..n ----
@@ -203,6 +209,10 @@ import { mergePlan } from "../static/lifting/workouts.js";
   assert.deepEqual(by.w2.data.exercises.map((x) => x.key), ["bench_press"]);
   assert.equal(by.w2.data.exercises[0].notes, "old note");
   assert.equal(mergePlan(db, "bench", "bench").length, 0);
+  // Routines follow a merge, and don't end up with the same exercise twice (D69).
+  const rt = (id, name, ...keys) => ({ client_id: id, module: "lifting", metric: "_routine", data: { name, exercises: keys.map((key) => ({ key, types: [null] })) } });
+  const merged = mergePlan([rt("r1", "B", "bench", "squat"), rt("r2", "A", "bench_press", "bench"), rt("r3", "C", "squat")], "bench", "bench_press");
+  assert.deepEqual(merged.map((e) => [e.client_id, e.data.exercises.map((x) => x.key)]), [["r2", ["bench_press"]], ["r1", ["bench_press", "squat"]]]);
   console.log("mergePlan: ok");
 }
 

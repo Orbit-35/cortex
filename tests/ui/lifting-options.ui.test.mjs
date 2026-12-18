@@ -31,7 +31,7 @@ for (const device of ["phone", "small"]) {
     await page.shot(`options-clean-${device}`);
     assert.deepEqual(await page.eval(AUDIT), []);
     await menu(page);
-    assert.deepEqual(await items(page), ["Add workout note", "Change start time", "Tips", "Cancel workout"]);
+    assert.deepEqual(await items(page), ["Add workout note", "Change start time", "Save as routine", "Tips", "Cancel workout"]);
     const box = await page.eval(() => { const r = document.querySelector("#editor .exmenu-pop").getBoundingClientRect(); return { l: r.left, r: innerWidth - r.right, b: innerHeight - r.bottom }; });
     assert.ok(box.l >= 0 && box.r >= 0 && box.b >= 0, "the menu is on screen");
     await page.shot(`options-menu-${device}`);
@@ -185,7 +185,7 @@ test("a saved workout's menu has Delete; a past one has neither", async () => {
   await page.waitFor(() => document.getElementById("editor").hidden);
   await page.click('.wcard[data-act="open"]');
   await menu(page);
-  assert.deepEqual(await items(page), ["Add workout note", "Tips", "Delete workout"]);
+  assert.deepEqual(await items(page), ["Add workout note", "Save as routine", "Tips", "Delete workout"]);
   await page.click('[data-act="delete"]');
   await page.waitFor(".cx-ask-box");
   await page.click(".cx-yes");

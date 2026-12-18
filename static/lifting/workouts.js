@@ -8,6 +8,8 @@
 //                   rpe (perceived effort 6-10 in 0.5 steps, or null),
 //                   type ("warmup" | "drop" | "failure", or null for a normal set) }
 //            Workout exercises may carry `group` (supersets: same group = done together).
+//   routine  metric "_routine", data { name, exercises: [{ key, group, types }] }: what to do,
+//            never weights. types = one per set: "warmup" | "drop" | null (D69)
 //
 // Editing works on a "draft": a plain copy of a workout that the screen changes freely.
 // Saving turns the draft back into entries (commitPlan), so a whole workout is saved
@@ -18,6 +20,7 @@ import { toKg, showWeight, parseWeight } from "./units.js";
 
 export const WORKOUT = "_workout";
 export const EXERCISE = "_exercise";
+export const ROUTINE = "_routine";
 export const isSet = (e) => e.module === "lifting" && !e.metric.startsWith("_");
 // Warm-ups are kept and shown, but don't count toward volume, PRs or muscle sets.
 export const isWorking = (s) => s.data?.type !== "warmup";
@@ -105,12 +108,22 @@ export function previousSets(workouts, key, beforeIso, excludeId) {
 // it today. { weight, reps } as typed text, or null. Only ever shown in grey: nothing is
 // logged until it's copied into the row.
 export const isBlank = (r) => !r.weight && !r.reps;
+// Warm-ups are matched with warm-ups and working sets with working sets, so a row never
+// suggests a working weight for a warm-up or the other way round.
+export function matchPrev(ex, si, prev) {
+  const warm = ex.sets[si].type === "warmup";
+  const n = ex.sets.slice(0, si).filter((r) => (r.type === "warmup") === warm).length;
+  return prev.filter((s) => (s.data?.type === "warmup") === warm)[n] || null;
+}
 export function rowHint(ex, si, prev, unit) {
-  const p = prev[si];
+  const p = matchPrev(ex, si, prev);
   if (p && Number(p.data?.reps) > 0) return { weight: showWeight(p.value, p.unit, unit), reps: String(p.data.reps) };
-  if (si <= 0) return null;
-  const above = ex.sets[si - 1];
-  return isComplete(above) ? { weight: above.weight, reps: above.reps } : rowHint(ex, si - 1, prev, unit);
+  const warm = ex.sets[si].type === "warmup";
+  let i = si - 1;
+  while (i >= 0 && (ex.sets[i].type === "warmup") !== warm) i--;
+  if (i < 0) return null;
+  const above = ex.sets[i];
+  return isComplete(above) ? { weight: above.weight, reps: above.reps } : rowHint(ex, i, prev, unit);
 }
 
 // Total volume of a list of sets, in kg: weight × reps.
@@ -255,6 +268,21 @@ export function deletePlan(workout, now = new Date()) {
   return [workout.entry, ...workout.exercises.flatMap((x) => x.sets)].map((e) => ({ ...e, deleted_at: at }));
 }
 
+// ---------- Routines (D69) ----------
+
+// Warm-ups and drop sets are part of the plan; failure is something that happened.
+export const planType = (t) => (t === "warmup" || t === "drop" ? t : null);
+
+export const listRoutines = (entries) => entries
+  .filter((e) => e.metric === ROUTINE && !e.deleted_at && e.data?.name)
+  .map((e) => ({ id: e.client_id, entry: e, name: e.data.name, exercises: (e.data.exercises || []).filter((x) => x?.key) }))
+  .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+// What a routine keeps of a workout: its exercises in order, supersets and sets per exercise.
+export const routineExercises = (draft) => draft.exercises.map((x) => ({
+  key: x.key, ...(x.group ? { group: x.group } : {}), types: x.sets.map((r) => planType(r.type)),
+}));
+
 // Merge exercise `from` into `to`: every set of `from` becomes a set of `to`, workouts
 // list `to` instead, and `from` is hidden. If a workout had both, the merged sets are
 // numbered after `to`'s. `fromDef` is the exercise entry/definition to hide.
@@ -272,6 +300,11 @@ export function mergePlan(entries, from, to, now = new Date()) {
       .map((x) => (x.key === from ? { ...x, key: to } : x));
     if (b && a.notes) { const t = list.find((x) => x.key === to); if (t) t.notes = [t.notes, a.notes].filter(Boolean).join("\n"); }
     out.push({ ...w.entry, data: { ...w.entry.data, exercises: list } });
+  }
+  for (const r of listRoutines(entries)) {
+    if (!r.exercises.some((x) => x.key === from)) continue;
+    const both = r.exercises.some((x) => x.key === to);
+    out.push({ ...r.entry, data: { ...r.entry.data, exercises: both ? r.exercises.filter((x) => x.key !== from) : r.exercises.map((x) => (x.key === from ? { ...x, key: to } : x)) } });
   }
   // Sets that somehow have no workout still move.
   for (const s of entries) if (isSet(s) && s.metric === from && !s.data?.workout) out.push({ ...s, metric: to });

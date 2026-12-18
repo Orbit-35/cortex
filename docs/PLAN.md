@@ -83,8 +83,8 @@ Planned with the owner for the next session. Today a server-refused entry disapp
 
 **Lifting:**
 - **Done (D67):** "Workout options" is at the bottom of the workout and only has Cancel, shown inline with no popup. Move it to the **top** as a ••• popup like the exercise menu, with more than Cancel in it.
-- **Auto-fill sets** like Stronger: new sets start filled with last time's weight and reps, instead of only showing them as Previous.
-- **Routines:** save a set of exercises as "Pull day A" and start a workout with them already added.
+- **Done (D68):** **auto-fill sets** like Stronger: new sets start filled with last time's weight and reps, instead of only showing them as Previous.
+- **Done (D69):** **routines:** save a set of exercises as "Pull day A" and start a workout with them already added.
 - Maybe: custom charts, and a muscles-worked view.
 - Where's a chart of workouts over time? Is the heat map enough?
 - Profile and Bodyweight aren't finished (Stage 5).

@@ -425,7 +425,19 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
 ### D68. Empty sets suggest last time's numbers in grey
 - **Decision:** in a live or past workout an empty row shows, in grey, the same set from last time, or the row above it when there is none (`rowHint`, pure, `workouts.js`). Grey is never saved. Tapping a grey box, or the keyboard's Next on it, logs the row; typing in one box fills in the other. Landing on a box with Next logs nothing. Finish says how many grey sets won't be saved. The set menu has Clear, which makes a row grey again. An added exercise also keeps last time's warm-up and drop-set types, so a suggested warm-up isn't logged as a working set. Editing a saved workout suggests nothing.
 - **Why:** the owner wants sets to fill in by themselves like in Stronger. Truly pre-filled boxes would save sets that were never done, since D59 saves whatever is in the boxes and there is no ticking. Amends D59's "no greyed hints": those couldn't be logged with one tap.
+- **Decision (nothing logged by accident, after the test agent's review):**
+  - What gets logged is exactly the grey text on screen, and that updates when a new date, start time or sync changes what "last time" is.
+  - Emptying the box you changed takes back the number that filled in by itself. Other corrections never bring old numbers back.
+  - A second tap on the same spot within 350 ms of any button in a workout, a routine or the Log is ignored (extends D67), and a tap while a row is swiped open only closes it.
+  - Warm-ups are matched with last time's warm-ups, working sets with working sets.
+  - A weight within 0.06 kg of the old one is a tie, so lb to kg rounding never makes a PR.
 - **Trade-off:** typing only a new weight also logs last time's reps, so a set cut short needs its reps changed. Suggestions follow last time only: they never suggest going heavier.
+
+### D69. Routines: start a workout with its exercises already in it
+- **Decision:** a routine is a `module=lifting, metric=_routine` entry (id `routine:<uuid>`): `data={ name, exercises: [{ key, group, types }] }`, one `types` item per set (warm-up, drop or normal). It holds no weights: those come from last time, in grey (D68). "Save as routine" in any workout's ••• menu makes one and asks for a name; using an existing name offers to replace it, which is also how a routine is changed. The Log tab shows routines as chips under Start workout (hidden while a workout is running); a chip opens a sheet with the exercises and Start workout, Rename and Delete. The workout takes the routine's name. Merging an exercise updates routines too.
+- **Decision (shared dialog):** `ask()` takes `input: { label, value }` and then resolves to the text. The back gesture closing only an open question (D67) now holds for every sheet.
+- **Why:** the owner repeats the same days ("Pull day A") and was adding every exercise by hand.
+- **Trade-off:** there's no separate routine editor: to change one, start it or open a workout, adjust, and save under the same name.
 
 ## Security and hosting
 

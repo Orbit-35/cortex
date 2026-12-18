@@ -6,10 +6,15 @@ const CSS = `
 .cx-ask { position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / .6); display: flex; align-items: flex-end;
   justify-content: center; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
 .cx-ask[hidden] { display: none; }
-.cx-ask-box { width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+.cx-ask:has(.cx-in) { align-items: flex-start; padding-top: calc(12vh + env(safe-area-inset-top)); } /* clear of the keyboard */
+.cx-ask-box { max-height: 100%; overflow-y: auto; box-sizing: border-box; width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--line); border-radius: 18px;
   padding: 20px 16px 16px; box-shadow: 0 12px 32px rgb(0 0 0 / .5); }
 .cx-ask-t { font-size: 19px; font-weight: 700; }
 .cx-ask-box p { margin: 8px 0 0; color: var(--muted); font-size: 15px; line-height: 1.4; }
+.cx-in { box-sizing: border-box; width: 100%; min-height: 48px; margin-top: 14px; padding: 10px 12px; font: inherit; font-size: 17px;
+  background: var(--card2, var(--card)); border: 1px solid var(--line); border-radius: 12px; color: var(--text); }
+.cx-in:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.cx-yes:disabled { opacity: .5; }
 .cx-ask-btns { display: flex; gap: 10px; margin-top: 20px; }
 .cx-ask-btns button { flex: 1; min-height: 52px; font: inherit; font-size: 16px; font-weight: 700; border-radius: 14px; cursor: pointer; }
 .cx-ask-btns button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -38,6 +43,7 @@ function mount() {
   root = document.createElement("div");
   root.className = "cx-ask";
   root.hidden = true;
+  root.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && done) { ev.stopPropagation(); done(false); } });
   root.addEventListener("click", (ev) => {
     if (!done) return;
     const b = ev.target.closest("[data-a]");
@@ -64,17 +70,29 @@ function mount() {
 // safeRight: the safe button is the filled one on the right, where "Finish" or "Save" usually
 // sits, and yes is an outlined button on the left. For questions that are easy to say yes to
 // by habit and costly to get wrong (cancelling a workout, DESIGN D59).
-export function ask(title, body = "", { yes = "OK", no = "Cancel", danger = false, safeRight = false } = {}) {
+// input: { label, value } adds a text box; then it resolves to the trimmed text, or false.
+export function ask(title, body = "", { yes = "OK", no = "Cancel", danger = false, safeRight = false, input = null } = {}) {
   mount();
   done?.(false);
   const noBtn = no === null ? "" : `<button class="cx-no" data-a="0">${esc(no)}</button>`;
   const yesBtn = `<button class="cx-yes${danger ? " cx-danger" : ""}" data-a="1">${esc(yes)}</button>`;
   root.innerHTML = `<div class="cx-ask-box${safeRight ? " cx-safe" : ""}" role="alertdialog" aria-modal="true" aria-labelledby="cx-ask-t">
     <div class="cx-ask-t" id="cx-ask-t">${esc(title)}</div>${body ? `<p>${esc(body)}</p>` : ""}
+    ${input ? `<input class="cx-in" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="${esc(input.label)}" placeholder="${esc(input.label)}" value="${esc(String(input.value ?? "").slice(0, 60))}">` : ""}
     <div class="cx-ask-btns">${safeRight ? yesBtn + noBtn : noBtn + yesBtn}</div></div>`;
   root.hidden = false;
   (root.querySelector('[data-a="0"]') || root.querySelector("[data-a]")).focus();
-  return new Promise((res) => { done = (v) => { root.hidden = true; done = null; res(v); }; });
+  const box = root.querySelector(".cx-in");
+  if (box) {
+    const yesEl = root.querySelector('[data-a="1"]');
+    const check = () => { yesEl.disabled = !box.value.trim(); };
+    box.addEventListener("input", check);
+    box.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); if (box.value.trim()) done?.(true); } });
+    check();
+    box.focus();
+    box.select();
+  }
+  return new Promise((res) => { done = (v) => { root.hidden = true; done = null; res(v && box ? box.value.trim() : v); }; });
 }
 
 // Close an open question as "no" (e.g. on the back gesture). Returns true if one was open.

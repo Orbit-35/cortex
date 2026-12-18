@@ -59,6 +59,10 @@ export function personalRecords(entries) {
   return { best, reps };
 }
 
+// Weights logged in lb and kg are compared after rounding to 0.1 (100 lb is suggested as
+// 45.4 kg, really 45.36): a difference that small is the same weight, not a PR (D68).
+const SAME_KG = 0.06;
+
 // Does this new set beat everything before it? Returns what kind of PR, or null.
 // "e1rm" = best estimated 1RM ever; "reps" = heaviest weight ever at this rep count.
 export function prKind(newSet, previous) {
@@ -66,9 +70,9 @@ export function prKind(newSet, previous) {
   if (!s.e1rm || previous.length === 0) return null;
   const { best, reps } = personalRecords(previous);
   if (!best) return null; // only no-weight sets before: the first weighted set isn't a PR
-  if (s.e1rm > best.e1rm) return "e1rm";
+  if (s.e1rm > best.e1rm + SAME_KG * (s.e1rm / s.weight)) return "e1rm";
   const atReps = reps.find((r) => r.reps === s.reps);
-  if (!atReps || s.weight > atReps.weight) return "reps";
+  if (!atReps || s.weight > atReps.weight + SAME_KG) return "reps";
   return null;
 }
 

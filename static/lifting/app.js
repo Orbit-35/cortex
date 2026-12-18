@@ -9,8 +9,8 @@ import { e1rm, dayKey, personalRecords, sessionSeries, seriesGain } from "/lifti
 import { convert, showWeight, parseWeight, fmtNum } from "/lifting/units.js";
 import { MUSCLES, resolveExercises, exerciseFor, exerciseId, newKey } from "/lifting/library.js";
 import {
-  EXERCISE, isSet, isWorking, groupWorkouts, legacyPlan, defaultName, previousSets, volumeKg,
-  newDraft, blankRow, draftFromWorkout, keptRows, incompleteRows, isComplete, isBlank, rowHint, draftPrs, commitPlan, deletePlan, mergePlan, moveExercise,
+  EXERCISE, ROUTINE, listRoutines, routineExercises, planType, isSet, isWorking, groupWorkouts, legacyPlan, defaultName, previousSets, volumeKg,
+  newDraft, blankRow, draftFromWorkout, keptRows, incompleteRows, isComplete, isBlank, rowHint, matchPrev, draftPrs, commitPlan, deletePlan, mergePlan, moveExercise,
 } from "/lifting/workouts.js";
 import { GROUPS, GROUP_LABEL, groupSets, prEvents, totals, since } from "/lifting/progress.js";
 
@@ -30,6 +30,7 @@ let entries = [];        // every lifting entry on this device
 let sets = [];           // just the sets (including warm-ups, for history)
 let workSets = [];       // sets that count: no warm-ups (stats, PRs, charts)
 let workouts = [];       // grouped, newest first
+let routines = [];       // saved routines, by name
 let lib = new Map();     // exercise key -> definition
 let unit = "lb";         // display unit (setting)
 let tab = "log";
@@ -171,6 +172,10 @@ function renderLog() {
     const n = cancelled.exercises.reduce((k, x) => k + x.sets.filter((r) => r.weight || r.reps).length, 0);
     html += `<button class="ghost accent restore" data-act="restore">${icon("rotate-ccw")} Restore cancelled workout · ${esc(plural(n, "set"))}</button>`;
   }
+  if (!live && routines.length) {
+    html += `<div class="chips routines" role="group" aria-label="Routines">${routines.map((r) =>
+      `<button class="chip" data-act="routine" data-id="${esc(r.id)}">${esc(r.name)}</button>`).join("")}</div>`;
+  }
   html += `<div style="margin-top:10px"><button class="secondary" data-act="past">+ Add past workout</button></div>`;
 
   if (!workouts.length) {
@@ -211,6 +216,7 @@ $("view-log").addEventListener("click", (ev) => {
   if (act === "start") startLive();
   else if (act === "resume") openEditor(loadLive(), null);
   else if (act === "past") addPast();
+  else if (act === "routine") { routineId = b.dataset.id; openOverlay("routine"); renderRoutine(); }
   else if (act === "restore") {
     const d = loadCancelled();
     if (!d) { renderLog(); return; }
@@ -231,6 +237,69 @@ function startLive() {
   openEditor(draft, null);
 }
 
+// ---- Routines (D69): a saved list of exercises and sets to start from ----
+let routineId = null; // the one open in the sheet
+
+function renderRoutine() {
+  const r = routines.find((x) => x.id === routineId);
+  if (!r) { // deleted, maybe on another device: close once, however often this redraws
+    const open = routineId && stack.at(-1) === "routine";
+    routineId = null;
+    if (open) { cancelAsk(); history.back(); } // the question first, or going back would only close that
+    return;
+  }
+  $("routine").innerHTML = `<div class="wrap">
+    <div class="sheet-top">
+      <button class="back" data-act="close" aria-label="Back">${icon("chevron-left")}</button>
+      <div class="title">${esc(r.name)}</div><span style="width:48px"></span>
+    </div>
+    <div class="sheet-body">
+      <ul class="list">${r.exercises.map((x) => `<li><span>${esc(exName(x.key))}</span><span class="muted">${plural(Math.max(1, x.types?.length || 0), "set")}</span></li>`).join("")}</ul>
+      <button class="primary" data-act="rtstart" style="margin-top:20px">Start workout</button>
+      <div class="rt-acts"><button class="ghost" data-act="rtname">Rename</button><button class="ghost danger" data-act="rtdelete">Delete</button></div>
+    </div></div>`;
+}
+
+function startRoutine(r) {
+  const draft = newDraft({ id: cortex.newId(), mode: "live", unit, start: new Date().toISOString(), name: r.name });
+  draft.exercises = r.exercises.map((x) => ({ key: x.key, notes: "", group: x.group || null, sets: rowsFor(x.types || []) }));
+  const existing = loadLive(); // one workout at a time
+  if (!existing) saveLive(draft);
+  $(OVERLAYS[stack.pop()]).hidden = true;
+  openEditor(existing || draft, null, { replace: true }); // takes over the sheet's history step
+}
+
+const sameName = (name, not = null) => routines.find((x) => x.id !== not && x.name.toLowerCase() === name.toLowerCase());
+
+$("routine").addEventListener("click", async (ev) => {
+  const act = ev.target.closest("[data-act]")?.dataset.act;
+  const r = routines.find((x) => x.id === routineId);
+  if (act === "close") { history.back(); return; }
+  if (!r) return;
+  if (act === "rtstart") startRoutine(r);
+  else if (act === "rtname") {
+    const name = await uiAsk("Rename routine", "", { yes: "Rename", input: { label: "Name", value: r.name } });
+    if (!name || name === r.name) return;
+    if (sameName(name, r.id)) { toast(`You already have a routine called ${name}`); return; }
+    await cortex.putEntries([{ ...r.entry, data: { ...r.entry.data, name } }]);
+  } else if (act === "rtdelete") {
+    if (!(await ask(`Delete ${r.name}?`, "Only the routine goes. Workouts you did with it stay.", "Delete routine"))) return;
+    await cortex.putEntries([{ ...r.entry, deleted_at: new Date().toISOString() }]);
+    toast("Routine deleted");
+  }
+});
+
+async function saveRoutine(d) {
+  const name = await uiAsk("Save as routine", `Keeps ${plural(d.exercises.length, "exercise")} and how many sets of each, not the weights.`,
+    { yes: "Save", input: { label: "Name, like Pull day A", value: d.name.trim() } });
+  if (!name) return;
+  const old = sameName(name);
+  if (old && !(await uiAsk(`Replace ${old.name}?`, "You already have a routine with this name. It changes to match this workout.", { yes: "Replace" }))) return;
+  await cortex.putEntries([{ ...(old?.entry || { client_id: `routine:${cortex.newId()}`, module: "lifting", metric: ROUTINE }),
+    data: { ...(old?.entry.data || {}), name, exercises: routineExercises(d) } }]);
+  toast(`${name} saved: start it from the Log tab`);
+}
+
 function addPast() {
   const draft = newDraft({ id: cortex.newId(), mode: "past", unit, start: noonOf(todayKey()), name: "Workout" });
   openEditor(draft, null);
@@ -247,8 +316,9 @@ function openEditor(draft, original, { replace = false } = {}) {
   if (!draft) return;
   // prs: row id -> PR kind (worked out, never stored); menu: the open ••• menu (an
   // exercise's index, or "workout"); note/time: the workout note or start time is showing;
-  // summary: shown after Finish instead of the sets.
-  editor = { draft, original, dirty: false, menu: null, notes: new Set(), setMenu: null, cueEdit: null, prs: new Map(), note: !!draft.notes, time: false, summary: null };
+  // auto: row id -> the box that filled in by itself (D68); fresh: the row being typed in
+  // was empty when its box was entered; summary: shown after Finish instead of the sets.
+  editor = { draft, original, dirty: false, menu: null, notes: new Set(), setMenu: null, cueEdit: null, prs: new Map(), note: !!draft.notes, time: false, auto: new Map(), fresh: false, summary: null };
   history[replace ? "replaceState" : "pushState"]({ ui: "editor" }, "", location.hash);
   $("editor").hidden = false;
   $("editor").scrollTop = 0;
@@ -269,7 +339,7 @@ function closeEditor() {
 // Overlay screens stack on top of the tabs and the editor (e.g. workout → exercise →
 // edit → picker). Each is one browser-history step, so the phone's back button
 // closes exactly the top one.
-const OVERLAYS = { picker: "picker", exercise: "exsheet", exedit: "exedit", settings: "settings" };
+const OVERLAYS = { picker: "picker", exercise: "exsheet", exedit: "exedit", settings: "settings", routine: "routine" };
 const stack = [];
 function openOverlay(ui) {
   history.pushState({ ui }, "", location.hash);
@@ -285,7 +355,8 @@ addEventListener("popstate", (ev) => {
   const ui = ev.state?.ui;
   cancelDrag();
   // The back gesture closes an open question, and nothing under it (D67).
-  if (cancelAsk() && editor && !ui) { history.pushState({ ui: "editor" }, "", location.hash); return; }
+  const here = stack.at(-1) ?? (editor ? "editor" : null);
+  if (cancelAsk() && here && ui !== here) { history.pushState({ ui: here }, "", location.hash); return; }
   if (editor && editor.menu != null && ui !== "exmenu") { editor.menu = null; renderEditor(); }
   while (stack.length && stack.at(-1) !== ui) $(OVERLAYS[stack.pop()]).hidden = true;
   if (!editor && !ui) document.body.style.overflow = "";
@@ -422,7 +493,7 @@ function renderEditor() {
     ex.sets.forEach((r, si) => {
       // No ticking (D59): a filled row is saved, a grey one isn't (D68). Tapping a grey box
       // or the Previous column copies last time's set.
-      const p = prev[si];
+      const p = matchPrev(ex, si, prev);
       const label = labels[si];
       const g = isBlank(r) && d.mode !== "edit" ? rowHint(ex, si, prev, d.unit) : null; // grey = not logged (D68)
       html += `<div class="swipe" data-s="${si}">
@@ -497,6 +568,7 @@ function workoutMenuHtml(d) {
     <div class="exmenu-pop" role="group" aria-label="Workout options">
       ${item("wnote", "notebook-pen", `${d.notes ? "Edit" : "Add"} workout note`)}
       ${d.mode === "live" ? item("wtime", "clock", "Change start time") : ""}
+      ${d.exercises.length ? item("wroutine", "bookmark", "Save as routine") : ""}
       ${item("wtips", "info", "Tips")}
       ${d.mode === "past" ? "" : "<hr>"}
       ${d.mode === "live" ? item("discard", "x", "Cancel workout", "danger") : ""}
@@ -554,16 +626,21 @@ $("editor").addEventListener("input", (ev) => {
     const [y, mo, day] = el.value.split("-").map(Number);
     if (!(y >= 1970) || el.value > todayKey()) return; // a half-typed or future year never gets saved (it would block syncing)
     d.start = new Date(y, mo - 1, day, old.getHours(), old.getMinutes()).toISOString();
+    refreshHints(); // "last time" may be another workout now
   } else if (f === "dur_h" || f === "dur_m") {
     const hv = $("editor").querySelector('[data-f="dur_h"]').value.trim();
     const mv = $("editor").querySelector('[data-f="dur_m"]').value.trim();
     d.duration_min = hv === "" && mv === "" ? null : (parseInt(hv, 10) || 0) * 60 + (parseInt(mv, 10) || 0);
   } else if (f === "weight" || f === "reps") {
     const r = d.exercises[xi].sets[si];
-    const g = isBlank(r) ? hintFor(xi, si) : null;
+    const g = isBlank(r) && editor.fresh ? shownHint(el) : null;
     r[f] = el.value.trim();
     const other = f === "weight" ? "reps" : "weight";
-    if (g && r[f]) r[other] = g[other]; // changing one grey box logs the set: the other fills in
+    if (editor.auto.get(r.id) === f) editor.auto.delete(r.id); // typed over: it's yours now
+    if (g && r[f]) { r[other] = g[other]; editor.auto.set(r.id, other); } // changing one grey box logs the set: the other fills in
+    // Emptying the box you changed takes the number that filled in by itself away again.
+    else if (!r[f] && editor.auto.get(r.id) === other) { r[other] = ""; editor.auto.delete(r.id); }
+    if (isBlank(r)) r.at = null;
     showRow(el.closest(".swipe"), xi, si, el);
     // A live set's time is when it was first complete (what the tick used to record).
     if (d.mode === "live" && !r.at && isComplete(r)) r.at = new Date().toISOString();
@@ -575,6 +652,31 @@ $("editor").addEventListener("input", (ev) => {
 function hintFor(xi, si) {
   const d = editor.draft, ex = d.exercises[xi];
   return d.mode === "edit" ? null : rowHint(ex, si, previousSets(workouts, ex.key, d.start, d.id), d.unit);
+}
+
+// What a row suggests on screen right now: exactly that gets logged, never something newer.
+function shownHint(el) {
+  const [w, n] = el.closest(".setrow").querySelectorAll("input");
+  return n.placeholder ? { weight: w.placeholder, reps: n.placeholder } : null;
+}
+
+// "Last time" changed while the editor is open (a new date or start time, or a sync): update
+// the grey numbers and the Previous column in place.
+function refreshHints() {
+  if (!editor || editor.summary || editor.draft.mode === "edit") return;
+  const d = editor.draft;
+  $("editor").querySelectorAll(".swipe").forEach((row) => {
+    const xi = Number(row.closest("[data-x]").dataset.x), si = Number(row.dataset.s);
+    const ex = d.exercises[xi], r = ex?.sets[si];
+    if (!r) return;
+    const p = matchPrev(ex, si, previousSets(workouts, ex.key, d.start, d.id));
+    const b = row.querySelector(".prev");
+    b.textContent = p ? setText(p) : "";
+    b.disabled = !p;
+    const g = isBlank(r) ? hintFor(xi, si) : null;
+    const [w, n] = row.querySelectorAll(".setrow input");
+    w.placeholder = g?.weight ?? ""; n.placeholder = g?.reps ?? "";
+  });
 }
 
 // Bring a row's two boxes in line with the draft without redrawing (keeps focus and keyboard).
@@ -598,9 +700,10 @@ function showRow(row, xi, si, typing = null) {
 function fillRow(el) {
   const xi = Number(el.closest("[data-x]").dataset.x), si = Number(el.closest("[data-s]").dataset.s);
   const d = editor.draft, r = d.exercises[xi].sets[si];
-  const g = isBlank(r) ? hintFor(xi, si) : null;
+  const g = isBlank(r) ? shownHint(el) : null;
   if (!g) return false;
   Object.assign(r, g);
+  editor.auto.set(r.id, el.dataset.f === "weight" ? "reps" : "weight");
   if (d.mode === "live" && !r.at) r.at = new Date().toISOString();
   showRow(el.closest(".swipe"), xi, si);
   changed();
@@ -619,6 +722,7 @@ $("editor").addEventListener("change", (ev) => {
     const clock = $("editor").querySelector(".sheet-top [data-clock]");
     clock.dataset.clock = d.start;
     clock.textContent = fmtClock(Date.now() - new Date(d.start));
+    refreshHints();
     changed();
     return;
   }
@@ -628,6 +732,7 @@ $("editor").addEventListener("change", (ev) => {
 
 $("editor").addEventListener("focusin", (ev) => {
   if (editor && ev.target.dataset?.f === "startt") editor.startWas = editor.draft.start;
+  if (editor && ev.target.matches?.(".setrow input")) editor.fresh = [...ev.target.closest(".setrow").querySelectorAll("input")].every((i) => !i.value);
 });
 $("editor").addEventListener("focusout", (ev) => {
   if (!editor || editor.summary || ev.target.dataset?.f !== "startt") return;
@@ -636,13 +741,18 @@ $("editor").addEventListener("focusout", (ev) => {
   ev.target.value = hhmm(editor.draft.start);
 });
 
-// A double tap on a menu item: the second tap would land on whatever the first one opened
-// (the question's backdrop, the name box). Ignore it: same spot, within 350 ms.
+// A double tap on a button: the second tap would land on whatever the first one moved there
+// (a question's backdrop or its red button, the name box, a grey set). Ignore it: same spot,
+// within 350 ms. Keyboard clicks (detail 0) don't count.
 let picked = null; // { x, y, t }
 for (const type of ["mousedown", "click"]) document.addEventListener(type, (ev) => {
-  if (!picked || ev.timeStamp - picked.t > 350 || Math.hypot(ev.clientX - picked.x, ev.clientY - picked.y) > 24) return;
-  ev.preventDefault();
-  ev.stopPropagation();
+  if (picked && ev.timeStamp - picked.t <= 350 && Math.hypot(ev.clientX - picked.x, ev.clientY - picked.y) <= 24) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (type === "click") picked.t = ev.timeStamp;
+    return;
+  }
+  if (type === "click") picked = ev.detail && ev.target.closest?.('#editor [data-act], #routine [data-act], #view-log [data-act]') ? { x: ev.clientX, y: ev.clientY, t: ev.timeStamp } : null;
 }, true);
 
 const swap = (arr, i, j) => { [arr[i], arr[j]] = [arr[j], arr[i]]; };
@@ -665,6 +775,8 @@ $("editor").addEventListener("keydown", (ev) => {
 $("editor").addEventListener("click", async (ev) => {
   if (swipeJustMoved) { swipeJustMoved = false; return; }
   // A tap on a grey box logs that set and selects the number, so typing replaces it.
+  // With a row swiped open, a tap only closes that.
+  if (editor && swipeWasOpen && ev.target.matches?.(".setrow input")) { closeSwipe(); return; }
   if (editor && !editor.summary && ev.target.matches?.('.setrow input') && fillRow(ev.target)) { ev.target.select(); return; }
   const b = ev.target.closest("[data-act]");
   if (!b || !editor) { closeSwipe(); return; }
@@ -677,7 +789,6 @@ $("editor").addEventListener("click", async (ev) => {
   if (b.closest(".exmenu-pop")) {
     // Close the ••• menu, then do the item, once: a second tap while it closes does nothing.
     if (menuClosing) return;
-    if (ev.detail) picked = { x: ev.clientX, y: ev.clientY, t: ev.timeStamp }; // detail 0 = keyboard
     await closeExMenu();
     if (!editor || editor.draft !== d) return;
   }
@@ -705,7 +816,7 @@ $("editor").addEventListener("click", async (ev) => {
       ex.sets.splice(si, 1); editor.setMenu = null; swipedRow = null;
       break;
     case "useprev": {
-      const p = previousSets(workouts, ex.key, d.start, d.id)[si];
+      const p = matchPrev(ex, si, previousSets(workouts, ex.key, d.start, d.id));
       if (!p) return;
       const r = ex.sets[si];
       Object.assign(r, { weight: showWeight(p.value, p.unit, d.unit), reps: String(p.data?.reps ?? "") });
@@ -760,6 +871,7 @@ $("editor").addEventListener("click", async (ev) => {
     case "wtime": editor.time = true; renderEditor(); focusField("startt");
       try { $("editor").querySelector('[data-f="startt"]').showPicker(); } catch {} // opens the clock where the browser allows it
       return;
+    case "wroutine": await saveRoutine(d); return;
     case "wtips":
       await uiAsk("Tips", "Hold an exercise to move it. Swipe a set left to delete it. Tap a set's number for its type, effort and order. Grey numbers are from last time and aren't saved: tap them to log that set, or type over them.", { yes: "Got it", no: null });
       return;
@@ -806,7 +918,9 @@ const SWIPE_W = 76;
 function closeSwipe() {
   if (swipedRow) { swipedRow.style.transform = ""; swipedRow.closest(".swipe")?.classList.remove("open"); swipedRow = null; }
 }
+let swipeWasOpen = false; // a row was open when this tap began
 $("editor").addEventListener("pointerdown", (ev) => {
+  swipeWasOpen = !!swipedRow;
   const row = ev.target.closest(".setrow");
   if (!row || ev.target.closest(".trash")) return;
   if (swipedRow && swipedRow !== row) closeSwipe();
@@ -997,7 +1111,7 @@ async function saveEditor() {
   editor.dirty = false;
   if (d.mode !== "live") {
     history.back();
-    toast(d.mode === "edit" ? "Workout updated" : `Workout saved · ${plural(total, "set")}`);
+    toast(d.mode === "edit" ? "Workout updated" : `Workout saved · ${plural(total, "set")}${grey ? `, ${grey} grey not saved` : ""}`);
     return;
   }
   // A short summary inside the same sheet (no new history step); Done or Back closes it.
@@ -1091,10 +1205,9 @@ function renderPicker() {
     <button class="primary" data-act="pkadd">Add ${n} exercise${n > 1 ? "s" : ""}</button>` : "";
 }
 
-// One empty row per set type given (at least one row). Warm-ups and drop sets stay what they
-// were; failure is something that happened, not a plan.
+// One empty row per set type given (at least one row).
 const rowsFor = (types) => (types.length ? types : [null])
-  .map((t) => ({ ...blankRow(cortex.newId()), type: t === "warmup" || t === "drop" ? t : null }));
+  .map((t) => ({ ...blankRow(cortex.newId()), type: planType(t) }));
 
 function addSelected(asSuperset) {
   const d = editor.draft;
@@ -1702,12 +1815,15 @@ async function refresh() {
   sets = entries.filter(isSet);
   workSets = sets.filter(isWorking);
   workouts = groupWorkouts(entries);
+  routines = listRoutines(entries);
   lib = resolveExercises(entries.filter((e) => e.metric === EXERCISE));
   loaded = true;
   reopenLive();
   try { prs = prEvents(workSets); } catch (err) { console.error("PR maths failed:", err); prs = new Map(); }
   if (!editor) render();
   if (!$("picker").hidden) renderPicker();
+  if (!$("routine").hidden) renderRoutine();
+  refreshHints();
   if (!$("exsheet").hidden && exsheetKey) {
     $("extitle").textContent = exName(exsheetKey);
     renderExerciseInto($("exbody"), exsheetKey);
