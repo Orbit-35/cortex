@@ -12,7 +12,7 @@ const note = (page) => page.eval(() => document.getElementById("note").textConte
 async function tuner({ freq = 110, deny = false } = {}) {
   const page = await app.device({ fakeMic: true });
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__fakeMic.set(${JSON.stringify({ freq, deny })})` });
-  await page.goto("/guitar/");
+  await page.goto("/guitar/#tuner");
   await page.waitFor("#tunbtn");
   return page;
 }

@@ -11,7 +11,45 @@ button { font: inherit; color: inherit; cursor: pointer; }
 button:active { transform: scale(.97); }
 svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-.wrap { max-width: 520px; margin-inline: auto; padding: 0 16px calc(24px + env(safe-area-inset-bottom)); min-height: 100dvh; display: flex; flex-direction: column; }
+.wrap { max-width: 520px; margin-inline: auto; padding: 0 16px calc(var(--nav-h) + 20px + env(safe-area-inset-bottom)); min-height: 100dvh; display: flex; flex-direction: column; }
+:root { --nav-h: 64px; --toast-bottom: calc(var(--nav-h) + 16px); }
+
+/* Tabs: Home | Tuner | Songs | Practice (D64) */
+.view { display: flex; flex-direction: column; gap: 14px; padding-top: 6px; }
+.view[hidden] { display: none; }
+.tunerview { flex: 1; gap: 0; padding-top: 0; }
+nav.tabbar {
+  position: fixed; inset: auto 0 0 0; z-index: 10; background: var(--card);
+  border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
+}
+nav.tabbar .in { max-width: 520px; margin-inline: auto; display: grid; grid-template-columns: repeat(4, 1fr); }
+nav.tabbar button {
+  background: none; border: 0; height: var(--nav-h); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 3px; color: var(--muted); font: inherit; font-size: 11px; font-weight: 600;
+}
+nav.tabbar button[aria-selected="true"] { color: var(--accent); }
+nav.tabbar .ic { width: 24px; height: 24px; }
+
+/* Home */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.card h2 { margin: 0 0 10px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.big { font-size: 28px; font-weight: 800; line-height: 1.1; }
+.sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+.weekdots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 14px; text-align: center; font-size: 12px; color: var(--muted); }
+.weekdots i { display: block; width: 28px; height: 28px; margin: 0 auto 4px; border-radius: 50%; border: 2px solid var(--line); }
+.weekdots .on i { background: var(--accent); border-color: var(--accent); }
+.weekdots .today { color: var(--text); font-weight: 700; }
+.weekdots .future i { opacity: .4; }
+.heat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); gap: 3px; }
+.heat i { aspect-ratio: 1; border-radius: 3px; background: var(--card2); }
+.heat i.l1 { background: color-mix(in srgb, var(--accent) 35%, var(--card2)); }
+.heat i.l2 { background: color-mix(in srgb, var(--accent) 65%, var(--card2)); }
+.heat i.l3 { background: var(--accent); }
+.heat i.future { background: transparent; }
+.rowlink { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; min-height: 44px; }
+.rowlink .ic { color: var(--muted); }
+.empty { color: var(--muted); text-align: center; padding: 40px 12px; }
+.empty .ic { width: 40px; height: 40px; display: block; margin: 0 auto 12px; color: var(--line); }
 
 .tunbtn { display: flex; align-items: center; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 999px;
   padding: 0 10px 0 16px; min-height: 44px; font-size: 15px; font-weight: 600; max-width: 55%; }

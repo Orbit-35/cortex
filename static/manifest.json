@@ -10,7 +10,7 @@
   "theme_color": "#111418",
   "shortcuts": [
     { "name": "Lifting", "url": "/lifting/", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Guitar tuner", "short_name": "Tuner", "url": "/guitar/", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Guitar tuner", "short_name": "Tuner", "url": "/guitar/#tuner", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "All apps", "short_name": "Apps", "url": "/", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ],
   "icons": [

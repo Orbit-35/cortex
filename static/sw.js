@@ -15,6 +15,7 @@ const SHELL = [
   "/guitar/",
   "/guitar/app.js",
   "/guitar/guitar.css",
+  "/guitar/practice.js",
   "/guitar/sheets.js",
   "/guitar/tuner.js",
   "/guitar/tunings.js",

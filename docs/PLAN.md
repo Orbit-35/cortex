@@ -72,9 +72,31 @@ Planned with the owner for the next session. Today a server-refused entry disapp
 - **Lifting:** looks good; more changes wait for feedback from using it.
 - **New idea noted in IDEAS.md:** a Playground area for small experiments.
 
+### Owner's feedback after using it (Dec 17)
+**Being built now (Guitar tabs, D64):**
+- Guitar gets its own **Home** (streak, practice heat map), not the tuner as the landing page.
+- **Bug:** the mic stays in use after leaving the tuner. The mic must only be on while the Tuner tab shows.
+
+**Look and feel (all apps), next after the Guitar tabs:**
+- No pink for now. Each app gets its **own colour**: soft or pastel, slightly lighter, not bright and vibrant.
+- It feels AI-generated rather than like a real app. The workout screen feels cluttered and messy even with few buttons. Needs a proper design pass: spacing, fewer borders and labels, calmer type.
+
+**Lifting:**
+- "Workout options" is at the bottom of the workout and only has Cancel, shown inline with no popup. Move it to the **top** as a ••• popup like the exercise menu, with more than Cancel in it.
+- **Auto-fill sets** like Stronger: new sets start filled with last time's weight and reps, instead of only showing them as Previous.
+- **Routines:** save a set of exercises as "Pull day A" and start a workout with them already added.
+- Maybe: custom charts, and a muscles-worked view.
+- Where's a chart of workouts over time? Is the heat map enough?
+- Profile and Bodyweight aren't finished (Stage 5).
+- Still doesn't like the "You've lifted" card: remove or rethink it.
+
+**Other:**
+- Notes and clipboard app (already in IDEAS.md): copy and paste between phone and PC.
+- Audio: better earbud connection if possible, and dB control (Stage 6).
+
 ### Stage 4: Guitar songs and practice, first version (L + L)
 - **Phase 0:** split the tuner code into modules, with no change in behaviour. **Done (DESIGN D63).**
-- **Phase 1:** tabs Tuner | Songs | Practice. The mic is only on while the Tuner tab is showing.
+- **Phase 1:** tabs Home | Tuner | Songs | Practice. The mic is only on while the Tuner tab is showing. **Done (DESIGN D64).**
 - **Phase 2:** songs. Status, confidence 1–5, tuning and capo (tap to set the tuner), links, notes, filters, search.
 - **Phase 3:** practice. A timer that survives reloads, adding past sessions, the week strip, a weekly streak with no guilt, totals, history.
 

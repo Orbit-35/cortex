@@ -18,7 +18,7 @@ for (const device of ["phone", "desktop"]) {
     await page.click(".cx-apps");
     await page.waitFor(".apps");
     await page.click('.app[href="/guitar/"]');
-    await page.waitFor("#tunbtn");
+    await page.waitFor("#view-home .card");
     // The page never scrolls sideways.
     assert.equal(await page.eval(() => document.documentElement.scrollWidth <= innerWidth), true);
   });

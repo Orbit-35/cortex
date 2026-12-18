@@ -14,13 +14,16 @@
 <div class="wrap">
   <header class="cx-top">
     <a class="cx-iconbtn cx-apps" href="/" aria-label="All apps"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg></a>
-    <h1>Tuner</h1>
-    <button class="tunbtn" id="tunbtn" aria-haspopup="dialog">
+    <h1 id="title">Guitar</h1>
+    <button class="tunbtn" id="tunbtn" aria-haspopup="dialog" hidden>
       <span id="tunname">Standard</span>
       <svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
     </button>
   </header>
 
+  <main class="view" id="view-home" hidden></main>
+
+  <main class="view tunerview" id="view-tuner" hidden>
   <div class="stage state-idle" id="stage">
     <svg class="gauge" viewBox="0 0 380 215" aria-hidden="true" id="gauge"></svg>
     <div class="note" id="note" aria-live="polite">–</div>
@@ -43,7 +46,13 @@
       <span id="reflabel">Hear</span>
     </button>
   </div>
+  </main>
+
+  <main class="view" id="view-songs" hidden></main>
+  <main class="view" id="view-practice" hidden></main>
 </div>
+
+<nav class="tabbar" aria-label="Sections"><div class="in" role="tablist" id="tabs"></div></nav>
 
 <div class="sheet cx-anim-fade" id="picker" hidden role="dialog" aria-modal="true" aria-label="Choose tuning"><div class="panel cx-anim-up" id="pickerpanel"></div></div>
 <div class="sheet cx-anim-fade" id="editor" hidden role="dialog" aria-modal="true" aria-label="Custom tuning"><div class="panel cx-anim-up" id="editorpanel"></div></div>

@@ -76,6 +76,7 @@ test("desktop has no Tailscale button: it offers Try again", async () => {
   const page = await app.device({ device: "desktop" });
   await page.goto("/lifting/");
   await page.waitFor('[data-act="start"]');
+  await page.syncIdle(); // the first sync must be over, or it counts as a good one
   await breakSync(page, "502");
   page.offline = true;
   await page.syncIdle();

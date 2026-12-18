@@ -15,7 +15,10 @@ const SCREENS = [
   ["exercises", "/lifting/#exercises", "#exsearch"],
   ["body", "/lifting/#body", "#view-body"],
   ["profile", "/lifting/#profile", "#gear"],
-  ["tuner", "/guitar/", "#tunbtn"],
+  ["guitar-home", "/guitar/#home", "#view-home .card"],
+  ["tuner", "/guitar/#tuner", "#tunbtn"],
+  ["songs", "/guitar/#songs", "#view-songs .empty"],
+  ["practice", "/guitar/#practice", "#view-practice .empty"],
 ];
 
 for (const device of ["phone", "small"]) {

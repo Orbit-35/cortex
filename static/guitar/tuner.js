@@ -171,30 +171,48 @@ function micMessage(html, retry = true) {
   m.hidden = false;
 }
 
-let starting = false;
-export async function start() {
-  if (stream || starting) return;
-  starting = true;
-  try { await openMic(); } finally { starting = false; }
+// The mic is only on while the Tuner is showing (D64): listen(true) when the Tuner tab
+// opens, listen(false) when it closes. Leaving the page always lets go of it.
+let wanted = false;
+let gone = false;  // the page was left (the browser may keep it in memory)
+let stops = 0;     // counts stop() calls, so a start that was interrupted can tell
+export function listen(on) {
+  wanted = on;
+  if (on) start();
+  else { resumeOnShow = false; stop(); }
 }
 
-async function openMic() {
+let starting = false;
+export async function start() {
+  if (stream || starting || !wanted || gone) return;
+  if (document.hidden) { resumeOnShow = true; return; }
+  starting = true;
+  const n = stops;
+  try { await openMic(() => stops !== n); } finally { starting = false; }
+  if (stops !== n) start(); // left and came back while it was starting: try again
+}
+
+// stale() is true once stop() was called after this start: check it after every wait.
+async function openMic(stale) {
   if (!navigator.mediaDevices?.getUserMedia) {
     micMessage(`<span class="err">The microphone needs a secure page. Open Cortex through its Tailscale (https) address.</span>`, false);
     return;
   }
   let state = "unknown";
   try { state = (await navigator.permissions.query({ name: "microphone" })).state; } catch {}
+  if (stale()) return;
   const slow = setTimeout(() => {
     micMessage(`<span>Waiting for microphone permission… (site setting: ${state})</span>`, false);
   }, 2500);
+  let mic;
   try {
     // Phone voice processing would treat a guitar note as noise and squash it: turn it all off.
-    stream = await navigator.mediaDevices.getUserMedia({
+    mic = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
   } catch (err) {
     clearTimeout(slow);
+    if (stale()) return;
     // Which layer said no: Chrome's per-site setting ("denied") or something below it ("prompt"/"granted").
     const why = `${err.message}; site setting: ${state}`; // DOMException.message is read-only
     micMessage(`<span class="err">${err.name === "NotAllowedError"
@@ -203,10 +221,12 @@ async function openMic() {
     return;
   }
   clearTimeout(slow);
-  // The app went to the background while the permission prompt was up: don't listen there.
-  if (document.hidden) { stop(); resumeOnShow = true; return; }
+  // The app went to the background, or the Tuner tab was left, while the permission prompt
+  // was up: don't listen there.
+  if (stale()) { mic.getTracks().forEach((t) => t.stop()); return; }
+  stream = mic;
   $("micmsg").hidden = true;
-  ctx = ctx && ctx.state !== "closed" ? ctx : new AudioContext();
+  const ac = ctx = ctx && ctx.state !== "closed" ? ctx : new AudioContext();
   analyser = ctx.createAnalyser();
   analyser.fftSize = 8192; // ~170 ms: enough cycles of a bass B0 (31 Hz); guitar uses the newest half
   buf = new Float32Array(analyser.fftSize);
@@ -214,12 +234,13 @@ async function openMic() {
   source = ctx.createMediaStreamSource(stream);
   source.connect(analyser);
   // Browsers may keep audio paused until the first tap on the page; then one tap anywhere starts it.
-  if (ctx.state === "suspended") {
+  if (ac.state === "suspended") {
     // resume() is async: give it a moment before deciding a tap is needed.
-    await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 300))]);
-    if (ctx.state === "suspended") {
+    await Promise.race([ac.resume().catch(() => {}), new Promise((r) => setTimeout(r, 300))]);
+    if (stale()) return;
+    if (ac.state === "suspended") {
       micMessage(`<span>Tap anywhere to start listening</span>`, false);
-      addEventListener("pointerdown", () => { ctx.resume(); $("micmsg").hidden = true; }, { once: true });
+      addEventListener("pointerdown", () => { ac.resume().catch(() => {}); $("micmsg").hidden = true; }, { once: true });
     }
   }
   holdAwake("tuner");
@@ -228,6 +249,7 @@ async function openMic() {
 }
 
 export function stop() {
+  stops++;
   cancelAnimationFrame(raf);
   raf = 0;
   stream?.getTracks().forEach((t) => t.stop());
@@ -240,11 +262,20 @@ export function stop() {
 }
 
 // Release the mic when the app is in the background; pick it up again on return.
+let resumeOnShow = false;
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { if (stream || starting) { stop(); resumeOnShow = true; } }
-  else if (resumeOnShow) { resumeOnShow = false; start(); }
+  else if (resumeOnShow) { resumeOnShow = false; if (wanted) start(); }
 });
-let resumeOnShow = false;
+// Leaving the page (e.g. back to all apps) lets go of the mic and the audio engine, even if
+// the browser keeps the page in memory to come back to it quickly.
+addEventListener("pagehide", () => {
+  gone = true;
+  stop();
+  ctx?.close().catch(() => {});
+  ctx = null;
+});
+addEventListener("pageshow", (ev) => { gone = false; if (ev.persisted) start(); });
 
 // ---------- Reference tone ----------
 
