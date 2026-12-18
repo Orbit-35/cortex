@@ -93,6 +93,7 @@ Planned with the owner for the next session. Today a server-refused entry disapp
 **Other:**
 - Notes and clipboard app (already in IDEAS.md): copy and paste between phone and PC.
 - Audio: better earbud connection if possible, and dB control (Stage 6).
+- Audio: the tuner (or any Cortex mic use) must never mute music that is playing. Reduced on the web in D66; full control needs the native app.
 
 ### Stage 4: Guitar songs and practice, first version (L + L)
 - **Phase 0:** split the tuner code into modules, with no change in behaviour. **Done (DESIGN D63).**

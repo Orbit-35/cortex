@@ -110,7 +110,7 @@ test("Cancel is behind Workout options, asks with Keep going on the right, and c
   await page.shot("cancel-ask");
   assert.deepEqual(btns.map((b) => b.text), ["Cancel workout", "Keep going"]);
   assert.ok(btns[1].x > btns[0].x, "Keep going is on the right");
-  assert.equal(btns[1].bg, "rgb(255, 46, 136)", "Keep going is the filled pink button");
+  assert.equal(btns[1].bg, "rgb(143, 184, 240)", "Keep going is the filled accent button");
   assert.match(await page.text(".cx-ask-box"), /undo this for a day/);
 
   await page.click(".cx-no");

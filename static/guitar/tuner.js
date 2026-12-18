@@ -182,10 +182,25 @@ export function listen(on) {
   else { resumeOnShow = false; stop(); }
 }
 
+// Opening the mic can mute music on the phone, so it never happens by accident (D66): not
+// before the first tap on the page, and only after the Tuner has been showing for a moment.
+const START_DELAY = 800;
+let waitingForTap = false;
+function tapFirst() {
+  if (navigator.userActivation?.hasBeenActive ?? true) return false;
+  micMessage(`<span>Tap anywhere to start listening</span>`, false);
+  if (!waitingForTap) {
+    waitingForTap = true;
+    addEventListener("click", () => { waitingForTap = false; $("micmsg").hidden = true; start(); }, { once: true });
+  }
+  return true;
+}
+
 let starting = false;
 export async function start() {
   if (stream || starting || !wanted || gone) return;
   if (document.hidden) { resumeOnShow = true; return; }
+  if (tapFirst()) return;
   starting = true;
   const n = stops;
   try { await openMic(() => stops !== n); } finally { starting = false; }
@@ -198,6 +213,8 @@ async function openMic(stale) {
     micMessage(`<span class="err">The microphone needs a secure page. Open Cortex through its Tailscale (https) address.</span>`, false);
     return;
   }
+  await new Promise((r) => setTimeout(r, START_DELAY));
+  if (stale()) return;
   let state = "unknown";
   try { state = (await navigator.permissions.query({ name: "microphone" })).state; } catch {}
   if (stale()) return;
@@ -226,7 +243,8 @@ async function openMic(stale) {
   if (stale()) { mic.getTracks().forEach((t) => t.stop()); return; }
   stream = mic;
   $("micmsg").hidden = true;
-  const ac = ctx = ctx && ctx.state !== "closed" ? ctx : new AudioContext();
+  // Listening makes no sound: no output (sinkId none), so the phone isn't kept in call mode.
+  const ac = ctx = new AudioContext({ sinkId: { type: "none" } });
   analyser = ctx.createAnalyser();
   analyser.fftSize = 8192; // ~170 ms: enough cycles of a bass B0 (31 Hz); guitar uses the newest half
   buf = new Float32Array(analyser.fftSize);
@@ -256,6 +274,10 @@ export function stop() {
   stream = null;
   source?.disconnect();
   source = null;
+  ctx?.close().catch(() => {});
+  ctx = null;
+  toneCtx?.close().catch(() => {});
+  toneCtx = null;
   releaseAwake("tuner");
   recent = [];
   show(null);
@@ -272,15 +294,16 @@ document.addEventListener("visibilitychange", () => {
 addEventListener("pagehide", () => {
   gone = true;
   stop();
-  ctx?.close().catch(() => {});
-  ctx = null;
 });
 addEventListener("pageshow", (ev) => { gone = false; if (ev.persisted) start(); });
 
 // ---------- Reference tone ----------
 
+// Its own audio engine, only open while a tone plays (D66).
+let toneCtx = null;
 export function playTone(freq) {
-  ctx = ctx && ctx.state !== "closed" ? ctx : new AudioContext();
+  toneCtx?.close().catch(() => {});
+  const ctx = toneCtx = new AudioContext();
   ctx.resume();
   const t = ctx.currentTime;
   const osc = ctx.createOscillator(), gain = ctx.createGain();
@@ -293,6 +316,7 @@ export function playTone(freq) {
   osc.connect(gain).connect(ctx.destination);
   osc.start(t);
   osc.stop(t + 2.3);
+  osc.onended = () => { if (toneCtx === ctx) { ctx.close().catch(() => {}); toneCtx = null; } };
   muteUntil = performance.now() + 2400;
   recent = [];
 }

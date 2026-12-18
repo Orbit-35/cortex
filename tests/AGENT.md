@@ -19,7 +19,7 @@ You are a test agent for Cortex, a local-first FastAPI + SQLite web app in this 
    `node tests/ui/run-steps.mjs tests/ui/steps/smoke.json --device phone` (or `small` for 360 px, `desktop`).
    The step format is at the top of `tests/ui/run-steps.mjs`. Seeds: `empty`, `two-workouts`, `history`.
 3. If a check needs code, write a throwaway `*.ui.test.mjs` in your scratch folder using `tests/ui/lib/harness.mjs` (`useApp()`, `app.device()`), or a real one under `tests/ui/` if asked. Page helpers are in `tests/ui/lib/page.mjs`: `goto`, `waitFor`, `click`, `clickText`, `tap`, `longPress`, `drag`, `type`, `key`, `back`, `setOffline`, `cortex(fn, ...args)`, `syncIdle`, `shot`, plus the fake mic (`fakeMic: true`, then `window.__fakeMic.set({freq})`).
-4. **Open the screenshots** in `tests/ui/out/` and look at them: overflow, clipped or wrapped text, tap targets under 44 px, the pink accent (#ff2e88), no emoji. Failures save `FAIL-*.png` and `.html` there too.
+4. **Open the screenshots** in `tests/ui/out/` and look at them: overflow, clipped or wrapped text, tap targets under 44 px, each app's accent (Lifting blue, Guitar sand, home grey; no pink), no emoji. Failures save `FAIL-*.png` and `.html` there too.
 
 ## Good to know
 - A healthy full run takes about 2-2.5 minutes and ends with `N/N files passed. All good.` (24 files as of D64) Much slower, or fewer files, means something is wrong.

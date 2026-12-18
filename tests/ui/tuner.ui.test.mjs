@@ -14,6 +14,7 @@ async function tuner({ freq = 110, deny = false } = {}) {
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__fakeMic.set(${JSON.stringify({ freq, deny })})` });
   await page.goto("/guitar/#tuner");
   await page.waitFor("#tunbtn");
+  await page.click("#title"); // the mic waits for a first tap (D66)
   return page;
 }
 

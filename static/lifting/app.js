@@ -1090,7 +1090,7 @@ function radarSvg(groups) {
   return `<div class="radar"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sets per muscle group: ${GROUPS.map((g) => `${GROUP_LABEL[g]} ${fmtNum(groups[g])}`).join(", ")}">
     ${[0.25, 0.5, 0.75, 1].map((f) => `<polygon points="${ring(f)}" fill="none" stroke="var(--grid)" stroke-width="1"/>`).join("")}
     ${GROUPS.map((_, i) => { const [x, y] = pt(i, 1); return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--grid)" stroke-width="1"/>`; }).join("")}
-    <polygon points="${shape}" fill="rgb(255 46 136 / .22)" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="${shape}" fill="var(--accent)" fill-opacity=".22" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
     ${vals.map((v, i) => { const [x, y] = pt(i, v / max); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="var(--accent)" stroke="var(--bg)" stroke-width="2"/>`; }).join("")}
     ${labels}
   </svg></div>`;

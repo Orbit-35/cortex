@@ -1,5 +1,6 @@
 /* Cortex colours, shared by every app. Change the look of all of Cortex here (DESIGN D45).
-   Accent is the owner's portfolio pink; text on an accent fill is near-black for contrast (5.6:1). */
+   Each app has its own soft accent, picked by data-app on <html> (D65); text on an accent
+   fill is near-black for contrast. */
 :root {
   --bg: #111418;
   --card: #1b2027;
@@ -7,13 +8,15 @@
   --line: #2a313b;
   --text: #e8ecf1;
   --muted: #8b95a3;
-  --accent: #ff2e88;
+  --accent: #c9d1db; /* Cortex itself: light grey */
   --on-accent: #0a0a0f;
-  --accent-soft: rgb(255 46 136 / .14);
-  --danger: #ff6a3d; /* orange-red, so it never reads as the pink accent */
+  --danger: #ff6a3d; /* orange-red, so it never reads as an accent */
   --good: #4cc38a;
   --warn: #f5a524;
 }
+[data-app="lifting"] { --accent: #8fb8f0; } /* soft blue */
+[data-app="guitar"] { --accent: #e2bf92; }  /* warm sand */
+:root, [data-app] { --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent); }
 
 /* Inline Lucide icons from core/icons.js: sized to the text, coloured by it. */
 .ic { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 2;

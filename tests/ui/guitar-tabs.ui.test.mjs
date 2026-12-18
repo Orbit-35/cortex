@@ -55,7 +55,7 @@ test("the mic is on in the Tuner tab only", async () => {
 test("leaving while the mic is still starting doesn't leave it on", async () => {
   const page = await guitar("/guitar/", 400);
   await tab(page, "tuner");
-  await sleep(100);
+  await sleep(1000); // past the start delay, the permission still pending
   await tab(page, "home");
   await page.waitFor(() => window.__tracks.length === 1);
   await sleep(500);
@@ -66,7 +66,7 @@ test("leaving while the mic is still starting doesn't leave it on", async () => 
   await tab(page, "home");
   await tab(page, "tuner");
   await live(page);
-  await sleep(600);
+  await sleep(1500);
   assert.equal((await mic(page)).live, 1);
 });
 
@@ -97,13 +97,13 @@ test("away and back while the audio is still starting: the tuner listens again",
 });
 
 test("leaving the page at any point while starting: no mic, and it works on return", async () => {
-  for (const wait of [20, 250, 420]) {
+  for (const wait of [20, 820, 1050, 1220]) {
     const page = await guitar("/guitar/", 200);
     await slowAudio(page);
     await tab(page, "tuner");
     await sleep(wait);
     await page.eval(() => { dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); return true; });
-    await sleep(700);
+    await sleep(1600);
     assert.equal((await mic(page)).live, 0, `left after ${wait} ms`);
     await page.eval(() => { dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); return true; });
     await page.waitFor(() => document.getElementById("note").textContent === "A2");
@@ -114,6 +114,7 @@ test("leaving the page at any point while starting: no mic, and it works on retu
 
 test("leaving the page releases the mic", async () => {
   const page = await guitar("/guitar/#tuner");
+  await page.click("#title");
   await live(page);
   await page.eval(() => { dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); return true; });
   assert.equal((await mic(page)).live, 0);
@@ -121,6 +122,40 @@ test("leaving the page releases the mic", async () => {
   await page.eval(() => { dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); return true; });
   await live(page);
   await page.waitFor(() => document.getElementById("note").textContent === "A2");
+});
+
+test("music is safe: no mic before a tap, none for a quick visit, no audio engine left open", async () => {
+  const page = await app.device({ fakeMic: true });
+  await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    window.__asked = 0; window.__ctxs = [];
+    { const real = navigator.mediaDevices.getUserMedia;
+      navigator.mediaDevices.getUserMedia = (c) => { window.__asked++; return real(c); };
+      const AC = window.AudioContext;
+      window.AudioContext = class extends AC { constructor(o) { super(o); if (window.__track) window.__ctxs.push({ ctx: this, silent: o?.sinkId?.type === "none" }); } }; }` });
+  await page.goto("/guitar/#tuner");
+  await page.waitFor("#micmsg");
+  assert.match(await page.text("#micmsg"), /Tap anywhere to start listening/);
+  await sleep(1300);
+  assert.equal(await page.eval(() => window.__asked), 0, "opened on the Tuner, not tapped: mic untouched");
+  // The first tap is on another tab: that isn't a wish to listen.
+  await tab(page, "home");
+  await sleep(1300);
+  assert.equal(await page.eval(() => window.__asked), 0);
+  // A mistaken tap on Tuner, left again right away.
+  await tab(page, "tuner");
+  await sleep(200);
+  await tab(page, "home");
+  await sleep(1300);
+  assert.equal(await page.eval(() => window.__asked), 0);
+  // Staying on it listens, silently; leaving closes every audio engine.
+  await page.eval(() => { window.__track = true; return true; });
+  await tab(page, "tuner");
+  await page.waitFor(() => document.getElementById("note").textContent === "A2");
+  assert.equal(await page.eval(() => window.__asked), 1);
+  assert.equal(await page.eval(() => window.__ctxs.some((c) => c.silent && c.ctx.state === "running")), true);
+  await tab(page, "home");
+  await sleep(300);
+  assert.equal(await page.eval(() => window.__ctxs.filter((c) => c.silent).every((c) => c.ctx.state === "closed")), true);
 });
 
 test("opens on the last tab used", async () => {

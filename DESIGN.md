@@ -250,7 +250,7 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
 - **Trade-off:** sharps only in custom tunings (E♭ shows as D♯).
 - **Confirmations:** creating or saving a tuning asks first (showing its notes), deleting asks in a red dialog, and leaving the editor with unsaved changes (Cancel, tap outside, back gesture) asks "Discard?". A toast confirms the result.
 
-### D45. One theme file and one shared dialog for all of Cortex; accent is pink
+### D45. One theme file and one shared dialog for all of Cortex; accent is pink (accent superseded by D65)
 - **Decision:** colour tokens live in `static/core/theme.css`, linked by every page (pages keep only their own extras, like lifting's muscle-group colours). The accent is the owner's portfolio pink `#ff2e88`, with near-black text on pink fills (5.6:1; white would be 3.5:1). The danger colour moved to orange-red `#ff6a3d` so it can't be mistaken for the accent. The confirm dialog and toast live in `static/core/ui.js` (DOM code, so kept out of `cortex.js`); lifting's `ask()` is now a thin wrapper over it.
 - **Why:** the owner wants all of Cortex in their portfolio's pink, and changing the look later should be a one-file edit. One dialog means every app confirms the same way.
 - **Trade-off:** one more request per page (cached by the service worker, so only on updates).
@@ -403,6 +403,16 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
 - **Decision (mic):** `listen(on)` in `tuner.js` follows the Tuner tab. Leaving the tab, hiding the app or leaving the page (`pagehide`, which also closes the audio engine) stops the mic, also when it was still starting up. Replaces D47's "listening as soon as the page opens": it now starts as soon as the Tuner tab opens.
 - **Why:** the owner didn't want the tuner as Guitar's landing page, and saw the mic stay in use after leaving the tuner.
 - **Trade-off:** getting to the tuner can take one more tap, softened by opening on the last tab. Whether Android's mic indicator goes away on the real phone still needs checking there. Home is mostly empty until Practice can log sessions.
+
+### D65. Each app has its own soft accent colour, no pink
+- **Decision:** Lifting is soft blue `#8fb8f0`, Guitar warm sand `#e2bf92`, the Cortex home light grey `#c9d1db`. Each page sets `data-app` on `<html>` and `static/core/theme.css` picks `--accent` from it; `--accent-soft` is mixed from the accent. The home tiles carry the same `data-app`, so each tile's icon is in its app's colour. Audio gets soft green when it's built. Replaces D45's single pink accent.
+- **Why:** the owner is done with pink for now and wants every app to have its own softer, pastel colour. Keeping the colours in one file means changing one is still a one-line edit.
+- **Trade-off:** Guitar's sand sits nearer the amber "warning" colour than pink did, so it is kept much paler. A new app has to add its line to the theme file, or it falls back to grey.
+
+### D66. The tuner leaves other apps' sound alone as far as a web page can
+- **Decision:** the mic opens only after a first tap on the page and once the Tuner has been showing for 0.8 s. The listening audio engine has no sound output (`sinkId: { type: "none" }`) and is closed whenever listening stops. The reference tone has its own engine, closed when the tone ends or the Tuner is left. Amends D47 and D64 (listening started at once; only leaving the page closed the engine).
+- **Why:** the owner's music was muted by an accidental tap on Tuner and stayed muted after leaving. Chrome's Android source shows it can put the phone in call mode while a mic is open, and that sound outputs opened during it count as call audio. Ours kept running after the mic closed. That is the likely cause, not proven: it can't be reproduced without the phone.
+- **Trade-off:** one extra tap when Guitar opens straight on the Tuner, and a short wait. While really tuning, the phone may still mute music; a web page can't control that. The native app can (Audio plans).
 
 ## Security and hosting
 
