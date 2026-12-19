@@ -25,6 +25,7 @@ A personal software platform: one core (FastAPI + SQLite + login, later) with sm
 - One generic `entries` table: `module, metric, value, unit, data (JSON), recorded_at (ISO-8601), source, external_id`, plus sync columns `client_id, updated_at, deleted_at, rev`, with `UNIQUE(source, external_id)` so re-imports never duplicate.
 - New module = new page + conventions on `entries`, not new tables (unless truly needed).
 - Lifting convention (DESIGN D22–D26): sets are `module=lifting`, `metric=<exercise key>` (e.g. `bench_press`, permanent), `value`=weight as typed, `unit=lb|kg`, `data={"reps", "set", "workout": <workout client_id>}`. Workouts are `metric=_workout`; custom/edited exercises `metric=_exercise` (id `exercise:<key>`); routines `metric=_routine` (D69); settings `module=settings`. Metrics starting with `_` are never sets.
+- Bodyweight is `module=body, metric=bodyweight`, id `bodyweight:<YYYY-MM-DD>`, one per day; the Profile name is `setting:display_name` (D70).
 - Shared by all pages: colours in `static/core/theme.css` (one soft accent per app via `data-app` on `<html>`, D65), confirm dialog + toast in `static/core/ui.js` (DESIGN D45), line chart in `static/core/chart.js` (D50), icons in `static/core/icons.js` (Lucide, no emoji: D51). Destructive or creating actions confirm first.
 - Guitar custom tunings are `module=guitar, metric=_tuning` entries (DESIGN D42–D44).
 - Importers (later): each converts one app's export/API into entries; always set `source` + `external_id`; keep raw files under `raw/` (gitignored).

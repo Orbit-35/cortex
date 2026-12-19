@@ -33,4 +33,27 @@ assert.equal(t.sets, 5);
 assert.equal(t.minutes, 240);
 assert.equal(t.volumeKg, 500 + 500 + 525 + 720 + 300);
 
+// Weeks, year and streaks (D70). Fri Dec 18 2026 is "now".
+import { weeklyCounts, calendar, heatLevel, weekStreaks } from "../static/lifting/progress.js";
+{
+  const now = new Date(2026, 11, 18, 12);
+  const w = (id, y, m, d, h = 18, n = 1, type = null) => ({ id, start: new Date(y, m - 1, d, h).toISOString(), exercises: [{ key: "squat", sets: Array.from({ length: n }, () => ({ data: { reps: 5, type } })) }] });
+  const list = [w("a", 2026, 12, 14, 0), w("b", 2026, 12, 13, 23, 12), w("c", 2026, 12, 7, 9, 3, "warmup"), w("d", 2026, 11, 30), w("e", 2026, 11, 16), w("f", 2026, 11, 9)];
+  const wk = weeklyCounts(list, now, 6);
+  assert.deepEqual(wk.map((x) => x.n), [1, 1, 0, 1, 2, 1], "Sunday 23:00 and Monday 00:00 are different weeks");
+  assert.equal(wk.at(-1).start, "2026-12-14");
+  assert.deepEqual(weekStreaks(list, now), { current: 3, longest: 3 });
+  assert.deepEqual(weekStreaks(list.slice(1), now), { current: 2, longest: 2 }, "this week isn't over: last week still counts");
+  assert.deepEqual(weekStreaks([], now), { current: 0, longest: 0 });
+  const cal = calendar(list, now);
+  assert.equal(cal.length, 53);
+  assert.ok(cal.every((c) => c.length === 7));
+  assert.deepEqual(cal.at(-1).map((d) => d.future), [false, false, false, false, false, true, true]);
+  const day = (k) => cal.flat().find((d) => d.key === k);
+  assert.equal(heatLevel(day("2026-12-13")), 2, "12 sets");
+  assert.equal(heatLevel(day("2026-12-07")), 1, "only warm-ups is still a workout");
+  assert.equal(heatLevel(day("2026-12-16")), 0);
+  assert.equal(new Set(cal.flat().map((d) => d.key)).size, 371, "every day once, also across DST");
+}
+
 console.log("progress.js: all tests passed");

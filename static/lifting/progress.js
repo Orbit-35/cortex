@@ -2,6 +2,7 @@
 // Weights in and out are kg; the page converts for display.
 
 import { toKg } from "./units.js";
+import { dayKey, weekStart, addDays } from "../core/weeks.js";
 
 // The radar chart and split use six broad groups; exercises are tagged with finer muscles.
 export const GROUPS = ["chest", "back", "shoulders", "arms", "legs", "core"];
@@ -52,3 +53,53 @@ export function totals(workouts) {
 
 // Only sets on or after `fromIso` (null = all time).
 export const since = (sets, fromIso) => (fromIso ? sets.filter((s) => s.recorded_at >= fromIso) : sets);
+
+// ---------- Weeks and the year heat map (D70) ----------
+// Weeks start on Monday. A week counts for the streak with at least one workout.
+
+const WARM = (s) => s.data?.type === "warmup";
+
+// Map("YYYY-MM-DD" -> { sets (working), ids (workouts, newest first) })
+export function byDay(workouts) {
+  const days = new Map();
+  for (const w of workouts) {
+    const k = dayKey(w.start), d = days.get(k) || { sets: 0, ids: [] };
+    d.ids.push(w.id);
+    for (const x of w.exercises) d.sets += x.sets.filter((s) => !WARM(s)).length;
+    days.set(k, d);
+  }
+  return days;
+}
+
+// The last n weeks, oldest first, ending with this one: { start, end, n } (day keys).
+export function weeklyCounts(workouts, now = new Date(), n = 12) {
+  const monday = weekStart(now);
+  const weeks = Array.from({ length: n }, (_, i) => {
+    const start = addDays(monday, -7 * (n - 1 - i));
+    return { start: dayKey(start), end: dayKey(addDays(start, 6)), n: 0 };
+  });
+  for (const w of workouts) { const k = dayKey(w.start); const hit = weeks.find((x) => k >= x.start && k <= x.end); if (hit) hit.n++; }
+  return weeks;
+}
+
+// Columns of 7 days, Monday first, oldest week first, ending with this week.
+export function calendar(workouts, now = new Date(), weeks = 53) {
+  const days = byDay(workouts), today = dayKey(now), first = addDays(weekStart(now), -7 * (weeks - 1));
+  return Array.from({ length: weeks }, (_, w) => Array.from({ length: 7 }, (_, d) => {
+    const key = dayKey(addDays(first, w * 7 + d));
+    return { key, sets: 0, ids: [], ...days.get(key), future: key > today };
+  }));
+}
+
+// Shade of a day: 0 = no workout, then under 10, 20, 30 working sets, or more.
+export const heatLevel = (d) => (!d.ids.length ? 0 : d.sets < 10 ? 1 : d.sets < 20 ? 2 : d.sets < 30 ? 3 : 4);
+
+// Weeks in a row with a workout. The current streak may end last week: this one isn't over.
+export function weekStreaks(workouts, now = new Date()) {
+  const weeks = new Set(workouts.filter((w) => new Date(w.start) <= now).map((w) => dayKey(weekStart(w.start))));
+  const run = (start) => { let n = 0; for (let d = start; weeks.has(dayKey(d)); d = addDays(d, -7)) n++; return n; };
+  const monday = weekStart(now);
+  let longest = 0;
+  for (const k of weeks) { const [y, m, d] = k.split("-").map(Number); longest = Math.max(longest, run(new Date(y, m - 1, d))); }
+  return { current: run(weeks.has(dayKey(monday)) ? monday : addDays(monday, -7)), longest };
+}

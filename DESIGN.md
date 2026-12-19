@@ -439,6 +439,16 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
 - **Why:** the owner repeats the same days ("Pull day A") and was adding every exercise by hand.
 - **Trade-off:** there's no separate routine editor: to change one, start it or open a workout, adjust, and save under the same name.
 
+### D70. Bodyweight and Profile tabs; workouts per week on Progress
+- **Decision (storage):** a weigh-in is `module=body, metric=bodyweight`, value as typed with its unit, id `bodyweight:<YYYY-MM-DD>`: one a day. Logging a day that has one asks to replace it, and a value more than 15% off the nearest weigh-in is questioned. A sync can change things while the sheet or a question is open, so saving uses the unit on screen and looks again after every answer.
+- **Decision (sync, extends D52):** a deletion now stays on the device as a hidden marker, and `putEntries` stamps every save later than whatever is stored under that id. Before, logging a deleted day again (or changing a setting) could lose to an older version when the devices' clocks differ. The name on Profile is the setting `setting:display_name`.
+- **Decision (Bodyweight):** latest weight and the change over the chosen range, one Log weight button, ranges 1W to All (remembered), the shared line chart, highest, lowest, average, pace per week, this week, days weighed in, and the entries. Pace is a straight line fitted through every point, so one odd day doesn't decide it. Changes are never coloured good or bad. Beyond 31 points the chart draws only the line.
+- **Decision (Profile):** name, a 53-week heat map (shade by working sets: under 10, 20, 30, more; tap a day to open its workout), week streaks (at least one workout a week, this week never breaks it) and lifetime totals.
+- **Decision (Progress):** bars for the last 12 weeks of workouts, each with its number. The average leaves out this week and weeks before the first workout.
+- **Decision (code):** the two tabs are their own files (`body-view.js`, `profile-view.js`) with pure maths in `bodyweight.js` and `progress.js`; `app.js` hands them what they need. Week and day maths moved to `core/weeks.js`, shared with Guitar; the chart with its crosshair to `chart-view.js`.
+- **Why:** the owner's plan for five tabs, and the question whether the heat map was enough: it shows how often, the bars show whether it's more or less than before.
+- **Trade-off:** one weigh-in a day means no morning and evening. Moving one to another day on one device while editing it on another, both offline, leaves two. Deletion markers take a little storage. The streak's one-workout week and Monday start are assumptions the owner can change.
+
 ## Security and hosting
 
 ### D16. No auth yet; tailnet only

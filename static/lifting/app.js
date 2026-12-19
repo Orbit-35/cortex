@@ -3,19 +3,21 @@
 // background). The maths and data shaping live in the pure modules imported below.
 import * as cortex from "/core/cortex.js";
 import { ask as uiAsk, cancelAsk, noCallout, toast as uiToast } from "/core/ui.js";
-import { lineChart, chartDots } from "/core/chart.js";
 import { icon } from "/core/icons.js";
 import { e1rm, dayKey, personalRecords, sessionSeries, seriesGain } from "/lifting/stats.js";
 import { convert, showWeight, parseWeight, fmtNum } from "/lifting/units.js";
+import { esc, noonOf, fmtDate, fmtDayKey, drawChart } from "/lifting/chart-view.js";
+import { weighIns, BODY } from "/lifting/bodyweight.js";
+import { initBody, renderBody } from "/lifting/body-view.js";
+import { initProfile, renderProfile } from "/lifting/profile-view.js";
 import { MUSCLES, resolveExercises, exerciseFor, exerciseId, newKey } from "/lifting/library.js";
 import {
   EXERCISE, ROUTINE, listRoutines, routineExercises, planType, isSet, isWorking, groupWorkouts, legacyPlan, defaultName, previousSets, volumeKg,
   newDraft, blankRow, draftFromWorkout, keptRows, incompleteRows, isComplete, isBlank, rowHint, matchPrev, draftPrs, commitPlan, deletePlan, mergePlan, moveExercise,
 } from "/lifting/workouts.js";
-import { GROUPS, GROUP_LABEL, groupSets, prEvents, totals, since } from "/lifting/progress.js";
+import { GROUPS, GROUP_LABEL, groupSets, prEvents, totals, since, weeklyCounts } from "/lifting/progress.js";
 
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const LIVE_KEY = "cortex.lifting.live";
 const RPES = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 // What each effort rating means, in reps left in the tank.
@@ -30,6 +32,8 @@ let entries = [];        // every lifting entry on this device
 let sets = [];           // just the sets (including warm-ups, for history)
 let workSets = [];       // sets that count: no warm-ups (stats, PRs, charts)
 let workouts = [];       // grouped, newest first
+let body = [];           // weigh-ins, one per day, oldest first
+let myName = "";         // shown on Profile (setting)
 let routines = [];       // saved routines, by name
 let lib = new Map();     // exercise key -> definition
 let unit = "lb";         // display unit (setting)
@@ -41,16 +45,9 @@ let editor = null;       // { draft, original, dirty, menu, notes:Set, setMenu, 
 
 // ---------- Small helpers ----------
 const todayKey = () => dayKey(new Date().toISOString());
-const noonOf = (key) => { const [y, m, d] = key.split("-").map(Number); return new Date(y, m - 1, d, 12).toISOString(); };
 const exName = (key) => exerciseFor(lib, key).name;
 const fmtW = (kg) => fmtNum(Math.round(convert(kg, "kg", unit) * 10) / 10); // kg number -> display string
 const fmtDuration = (min) => (min == null ? "" : min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
-function fmtDate(iso, opts = { weekday: "short", month: "short", day: "numeric" }) {
-  const d = new Date(iso);
-  if (d.getFullYear() !== new Date().getFullYear()) opts = { ...opts, year: "numeric" };
-  return d.toLocaleDateString([], opts);
-}
-const fmtDayKey = (key) => fmtDate(noonOf(key), { month: "short", day: "numeric" });
 function fmtClock(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
@@ -59,7 +56,18 @@ function fmtClock(ms) {
 }
 
 // In-app confirm (DESIGN D41), shared by all apps in /core/ui.js. Lifting's calls default to a red "Delete".
-const ask = (title, body = "", ok = "Delete", danger = true, no = "Cancel") => uiAsk(title, body, { yes: ok, no, danger });
+// A question asked straight on a tab gets its own history step, so back closes just the question
+// instead of leaving the tab; sheets and the editor already have one (D67).
+async function askHere(...args) {
+  if (editor || stack.length) return uiAsk(...args);
+  history.pushState({ ui: "ask" }, "", location.hash);
+  const answer = await uiAsk(...args);
+  if (history.state?.ui === "ask") {
+    await new Promise((res) => { addEventListener("popstate", () => setTimeout(res), { once: true }); history.back(); });
+  }
+  return answer;
+}
+const ask = (title, body = "", ok = "Delete", danger = true, no = "Cancel") => askHere(title, body, { yes: ok, no, danger });
 
 // Shared toast (core/ui.js); its height above the bottom is set in index.html CSS.
 const toast = (text, ms, action) => uiToast(text, ms, action);
@@ -143,6 +151,7 @@ function render() {
   if (tab === "log") renderLog();
   else if (tab === "progress") renderProgress();
   else if (tab === "exercises") renderExercises();
+  else if (tab === "body") renderBody();
   else if (tab === "profile") renderProfile();
 }
 
@@ -220,7 +229,7 @@ $("view-log").addEventListener("click", (ev) => {
   else if (act === "restore") {
     const d = loadCancelled();
     if (!d) { renderLog(); return; }
-    uiAsk("Restore cancelled workout?", `"${d.name}" opens again with everything you typed, so you can finish it.`, { yes: "Restore", no: "Not now" })
+    askHere("Restore cancelled workout?", `"${d.name}" opens again with everything you typed, so you can finish it.`, { yes: "Restore", no: "Not now" })
       .then((yes) => { if (yes) restoreCancelled(); });
   }
   else if (act === "open") editWorkout(b.dataset.id);
@@ -339,7 +348,7 @@ function closeEditor() {
 // Overlay screens stack on top of the tabs and the editor (e.g. workout → exercise →
 // edit → picker). Each is one browser-history step, so the phone's back button
 // closes exactly the top one.
-const OVERLAYS = { picker: "picker", exercise: "exsheet", exedit: "exedit", settings: "settings", routine: "routine" };
+const OVERLAYS = { picker: "picker", exercise: "exsheet", exedit: "exedit", settings: "settings", routine: "routine", weigh: "weigh" };
 const stack = [];
 function openOverlay(ui) {
   history.pushState({ ui }, "", location.hash);
@@ -370,6 +379,7 @@ addEventListener("popstate", (ev) => {
     }
     closeEditor();
   }
+  if (updateWaiting && !editor && !stack.length) location.reload(); // put off by an open weigh-in
 });
 
 // ---------- Editor ----------
@@ -1276,6 +1286,8 @@ function renderProgress() {
     </div>
     <div class="muted small" style="margin-top:8px">${plural(t.sets, "set")} · ${plural(t.reps, "rep")}</div>
 
+    ${weeksHtml()}
+
     <h2>Muscles worked</h2>
     <div class="chips" role="group" aria-label="Time range">${Object.entries(RANGES).map(([k, [label]]) =>
       `<button class="chip${k === range ? " on" : ""}" data-range="${k}">${label}</button>`).join("")}</div>
@@ -1290,6 +1302,20 @@ function renderProgress() {
       <span>${esc(exName(x.key))}<br><span class="muted small">${plural(x.n, "session")}</span></span>
       <span class="val">${x.best ? `${fmtW(x.best.e1rm)} ${unit}<br><span class="muted small">est. 1RM</span>`
         : x.mostReps ? `${fmtNum(x.mostReps)} reps<br><span class="muted small">most in a set</span>` : ""}</span></button></li>`).join("")}</ul>`;
+}
+
+// Workouts per week for the last 12 weeks. Every bar carries its number, so there's no axis.
+function weeksHtml() {
+  const weeks = weeklyCounts(workouts);
+  const max = Math.max(...weeks.map((w) => w.n), 1);
+  // The average leaves out this week, which isn't over, and weeks before the first workout.
+  const first = dayKey(workouts.at(-1).start);
+  const past = weeks.slice(0, -1).filter((w) => w.end >= first);
+  const avg = past.length ? Math.round(past.reduce((s, w) => s + w.n, 0) / past.length * 10) / 10 : null;
+  return `<h2>Workouts per week</h2>
+    <div class="weeks" role="img" aria-label="Workouts per week, oldest first: ${weeks.map((w) => w.n).join(", ")}">${weeks.map((w, i) =>
+      `<div${i === weeks.length - 1 ? ` class="now"` : ""} title="Week of ${esc(fmtDayKey(w.start))}: ${plural(w.n, "workout")}"><b>${w.n || ""}</b><i style="height:${Math.max(3, w.n / max * 96)}px"${w.n ? "" : ` class="none"`}></i></div>`).join("")}</div>
+    <div class="weeks-x muted small"><span>${esc(fmtDayKey(weeks[0].start))}</span><span>${avg != null ? `${fmtNum(avg)} a week on average` : ""}</span><span>This week</span></div>`;
 }
 
 // Radar chart: one axis per group, rings at 25/50/75/100% of the busiest group.
@@ -1452,52 +1478,12 @@ $("exsheet").addEventListener("click", (ev) => {
   renderExerciseInto($("exbody"), exsheetKey);
 });
 
-// Hand-drawn SVG line chart (DESIGN D19): one point per session, x = real time.
-// points: [{ day: "YYYY-MM-DD", v: number in display unit, sub: extra tooltip text }]
-function drawChart(el, points, vUnit = unit) {
-  if (!points.length) {
-    el.innerHTML = `<p class="empty">No data for this chart yet.</p>`;
-    return;
-  }
-  const r1 = (n) => (n >= 1000 ? Math.round(n).toLocaleString() : fmtNum(Math.round(n * 10) / 10));
-  const c = lineChart(points.map((d) => ({ t: new Date(noonOf(d.day)).getTime(), v: d.v })), {
-    W: el.clientWidth || 340, fmtY: r1, xLabel: (i) => esc(fmtDayKey(points[i].day)),
-  });
-  const { W, H, pad, xs, ys } = c;
-  el.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Per-session chart">
-      ${c.markup}
-      <line class="cross" y1="${pad.t}" y2="${H - pad.b}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3" visibility="hidden"/>
-      ${chartDots(c)}
-      <circle class="focus" r="6" fill="var(--accent)" stroke="var(--text)" stroke-width="2" visibility="hidden"/>
-    </svg>
-    <div class="tip" hidden></div>${points.length === 1 ? `<p class="muted small">Log another session to see a trend.</p>` : ""}`;
-  const svg = el.querySelector("svg"), cross = el.querySelector(".cross"), focus = el.querySelector(".focus"), tip = el.querySelector(".tip");
-  const show = (clientX) => {
-    const r = svg.getBoundingClientRect();
-    const px = (clientX - r.left) * (W / r.width);
-    let i = 0;
-    for (let k = 1; k < xs.length; k++) if (Math.abs(xs[k] - px) < Math.abs(xs[i] - px)) i = k;
-    const cx = xs[i], cy = ys[i];
-    cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.setAttribute("visibility", "visible");
-    focus.setAttribute("cx", cx); focus.setAttribute("cy", cy); focus.setAttribute("visibility", "visible");
-    const d = points[i];
-    tip.innerHTML = `<b>${r1(d.v)} ${esc(vUnit)}</b> <span>· ${esc(d.sub)}${d.sub ? " · " : ""}${esc(fmtDayKey(d.day))}</span>`;
-    tip.hidden = false;
-    const left = cx * (r.width / W);
-    tip.style.left = `${Math.min(Math.max(left, tip.offsetWidth / 2), r.width - tip.offsetWidth / 2)}px`;
-  };
-  const hide = () => { cross.setAttribute("visibility", "hidden"); focus.setAttribute("visibility", "hidden"); tip.hidden = true; };
-  svg.addEventListener("pointerdown", (e) => show(e.clientX));
-  svg.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.buttons) show(e.clientX); });
-  svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hide(); });
-}
-
 let resizeTimer;
 addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
     if (!$("exsheet").hidden && exsheetKey) renderExerciseInto($("exbody"), exsheetKey);
+    if (tab === "body" && !editor) render();
   }, 150);
 });
 
@@ -1666,9 +1652,13 @@ async function mergeExercise(from, to) {
 
 // ---------- Profile tab + settings screen ----------
 
-function renderProfile() {
-  $("view-profile").innerHTML = `<p class="empty">Your profile (workout calendar, lifetime stats, picture) is coming later. Settings are behind the gear button at the top.</p>`;
-}
+// The Bodyweight and Profile tabs live in their own files; this is what they need from here.
+const shared = {
+  get unit() { return unit; }, get body() { return body; }, get workouts() { return workouts; }, get prCount() { return prs.size; }, get name() { return myName; },
+  openOverlay, askHere, editWorkout, toast, plural, fmtDuration, exName, todayKey,
+};
+initBody(shared);
+initProfile(shared);
 
 function renderSettings() {
   $("settings").innerHTML = `<div class="wrap">
@@ -1798,6 +1788,8 @@ async function refresh() {
   entries = await cortex.listEntries({ module: "lifting", limit: Infinity });
   const settings = await cortex.listEntries({ module: "settings", limit: Infinity });
   unit = settings.find((e) => e.metric === "weight_unit")?.data?.value || "lb";
+  myName = settings.find((e) => e.metric === "display_name")?.data?.value || "";
+  body = weighIns(await cortex.listEntries({ module: BODY, limit: Infinity }));
 
   // Sets from before workouts existed get grouped into one workout per day (DESIGN D26).
   const plan = legacyPlan(entries);
@@ -1874,6 +1866,7 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!hadController || reloading) return; // first install: this page is already current
     if (editor?.dirty && editor.draft.mode !== "live") { updateWaiting = true; toast("Update ready: it loads when you close this workout"); return; }
+    if (!$("weigh").hidden) { updateWaiting = true; return; } // loads when the sheet closes
     reloading = true;
     location.reload(); // a live workout reopens by itself (D56)
   });

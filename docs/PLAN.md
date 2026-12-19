@@ -86,8 +86,8 @@ Planned with the owner for the next session. Today a server-refused entry disapp
 - **Done (D68):** **auto-fill sets** like Stronger: new sets start filled with last time's weight and reps, instead of only showing them as Previous.
 - **Done (D69):** **routines:** save a set of exercises as "Pull day A" and start a workout with them already added.
 - Maybe: custom charts, and a muscles-worked view.
-- Where's a chart of workouts over time? Is the heat map enough?
-- Profile and Bodyweight aren't finished (Stage 5).
+- **Done (D70):** where's a chart of workouts over time? Is the heat map enough?
+- **Done (D70), except picture and backup:** Profile and Bodyweight aren't finished (Stage 5).
 - **Done (D67, removed):** still doesn't like the "You've lifted" card.
 
 **Other:**
@@ -102,8 +102,8 @@ Planned with the owner for the next session. Today a server-refused entry disapp
 - **Phase 3:** practice. A timer that survives reloads, adding past sessions, the week strip, a weekly streak with no guilt, totals, history.
 
 ### Stage 5: the rest of Lifting
-- Bodyweight tab: one weigh-in a day, range chips, chart, stats.
-- Profile: a year heatmap and lifetime stats, a reorganised Settings with your name and picture, export and import.
+- Bodyweight tab: one weigh-in a day, range chips, chart, stats. **Done (DESIGN D70).**
+- Profile: a year heatmap, name and lifetime stats **done (DESIGN D70)**; still to do: a reorganised Settings with your name and picture, export and import.
 - Rest timer.
 
 ### Stage 6: Audio, needs the Android app

@@ -29,6 +29,8 @@ const local = (page, id) => page.eval((id) => new Promise((res) => {
   const req = indexedDB.open("cortex");
   req.onsuccess = () => { const g = req.result.transaction("entries").objectStore("entries").get(id); g.onsuccess = () => res(g.result ?? null); };
 }), id);
+// What the app itself would show. A deletion leaves a hidden marker in storage (D70).
+const listed = async (page, id) => (await page.cortex("listEntries", { limit: 99999 })).some((e) => e.client_id === id);
 const onServer = async (id) => (await (await fetch(`${app.server.url}/api/sync`, {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ since: 0, entries: [] }),
 })).json()).entries.find((e) => e.client_id === id) ?? null;
@@ -100,7 +102,7 @@ test("a refused delete is kept; an older version from another device doesn't ove
   assert.deepEqual([fixed.pending, fixed.rejected], [0, 0], "never stuck as 'not synced'");
   assert.ok((await onServer(e.client_id)).deleted_at, "deleted on the server");
   await b.syncIdle();
-  assert.equal(await local(b, e.client_id), null, "and on the other device");
+  assert.equal(await listed(b, e.client_id), false, "and on the other device");
 });
 
 test("a newer version from another device clears a refused edit", async () => {
@@ -124,7 +126,7 @@ test("deleting a broken entry that never reached the server clears the error", a
   await page.cortex("deleteEntry", bad.client_id);
   const s = await page.syncIdle();
   assert.deepEqual([s.pending, s.rejected], [0, 0], "the delete went through");
-  assert.equal(await local(page, bad.client_id), null, "gone from this device");
+  assert.equal(await listed(page, bad.client_id), false, "gone from this device");
 });
 
 test("Try again while offline keeps the error and its reason", async () => {

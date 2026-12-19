@@ -145,9 +145,16 @@ export async function putEntries(list) {
   if (!rows.length) return rows;
   rows.forEach(assertValid); // all or nothing: one bad row refuses the whole save
   await tx(["entries", "outbox"], "readwrite", (t) => {
+    const entries = t.objectStore("entries");
     for (const r of rows) {
-      t.objectStore("entries").put(r);
-      t.objectStore("outbox").put(r);
+      // Later than what's stored under this id, even a deletion, whatever the caller passed
+      // (a setting, or a weigh-in logged again on a deleted day).
+      entries.get(r.client_id).onsuccess = (ev) => {
+        const prev = ev.target.result?.updated_at;
+        if (prev >= r.updated_at) r.updated_at = stamp(prev);
+        entries.put(r);
+        t.objectStore("outbox").put(r);
+      };
     }
   });
   changed();
@@ -337,7 +344,6 @@ async function syncOnce() {
         if (now && now.updated_at === sent.updated_at) {
           outbox.delete(id);
           pending.delete(id);
-          if (sent.deleted_at && !refused.has(id)) entries.delete(id); // marker has done its job
         }
       }
       // 2. Take the server's changes, except where we still have an unsent edit.
@@ -350,8 +356,9 @@ async function syncOnce() {
           if (remote.updated_at > r.entry.updated_at) delete rejected[remote.client_id];
           else continue;
         }
-        if (remote.deleted_at) entries.delete(remote.client_id);
-        else entries.put(remote);
+        // A deletion stays as a marker (reads skip it): something new under the same id must
+        // be stamped later than it, or the old deletion would win on the server (D70).
+        entries.put(remote);
       }
       if (Object.keys(rejected).length) meta.put(rejected, "rejected"); else meta.delete("rejected");
       meta.put(reply.cursor, "cursor");

@@ -226,6 +226,36 @@
   .seg button { border: 0; background: none; border-radius: 8px; padding: 6px 16px; min-height: 36px; color: var(--muted); font-weight: 600; }
   .seg button[aria-pressed="true"] { background: var(--line); color: var(--text); }
 
+  /* Workouts per week (Progress), bodyweight, profile (D70) */
+  .weeks { display: flex; align-items: flex-end; gap: 6px; height: 120px; border-bottom: 1px solid var(--line); }
+  .weeks div { flex: 1; text-align: center; }
+  .weeks b { display: block; font-size: 13px; font-weight: 600; color: var(--muted); line-height: 20px; }
+  .weeks i { display: block; max-width: 24px; margin: 0 auto; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--accent) 60%, var(--bg)); }
+  .weeks .now i { background: var(--accent); }
+  .weeks .now b { color: var(--text); }
+  .weeks i.none, .weeks .now i.none { background: var(--line); }
+  .weeks-x { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
+  #weigh .big-in { font-size: 34px; font-weight: 700; text-align: center; min-height: 72px; font-variant-numeric: tabular-nums; }
+  #weigh label { display: block; color: var(--muted); font-size: 14px; margin-top: 18px; }
+  #weigh label input { margin-top: 6px; color: var(--text); }
+  .me { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; margin-top: 8px; padding: 0; background: none; border: 0; text-align: left; }
+  .me .av { flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 24px; font-weight: 700; }
+  .me .av .ic { width: 28px; height: 28px; }
+  .me .who { min-width: 0; }
+  .me b { font-size: 20px; overflow-wrap: anywhere; }
+  .year-scroll { overflow-x: auto; margin-inline: -16px; padding: 0 16px 6px; scrollbar-width: none; }
+  .year-scroll::-webkit-scrollbar { display: none; }
+  .year { display: grid; grid-auto-flow: column; grid-template-rows: 18px repeat(7, 14px); grid-auto-columns: 14px; gap: 3px; width: max-content; }
+  .year span { grid-row: 1; font-size: 12px; color: var(--muted); white-space: nowrap; width: 0; }
+  .year i { border-radius: 3px; background: var(--card2); cursor: pointer; }
+  .year i.l1 { background: color-mix(in srgb, var(--accent) 32%, var(--card2)); }
+  .year i.l2 { background: color-mix(in srgb, var(--accent) 55%, var(--card2)); }
+  .year i.l3 { background: color-mix(in srgb, var(--accent) 78%, var(--card2)); }
+  .year i.l4 { background: var(--accent); }
+  .year i.future { visibility: hidden; }
+  .year i.sel { outline: 2px solid var(--text); outline-offset: 1px; }
+  .yearday { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; font-size: 14px; color: var(--muted); }
+
   /* Progress overview */
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
   .tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
@@ -327,9 +357,7 @@
   <main id="view-log"></main>
   <main id="view-progress" hidden></main>
   <main id="view-exercises" hidden></main>
-  <main id="view-body" hidden>
-    <p class="empty">Bodyweight tracking is coming next: a chart with 1 week to all-time ranges, plus highest, lowest, average and weekly change.</p>
-  </main>
+  <main id="view-body" hidden></main>
   <main id="view-profile" hidden></main>
 </div>
 
@@ -353,6 +381,7 @@
 <section class="sheet cx-anim-up" id="exsheet" hidden aria-label="Exercise"></section>
 <section class="sheet cx-anim-up" id="exedit" hidden aria-label="Edit exercise"></section>
 <section class="sheet cx-anim-up" id="routine" hidden aria-label="Routine"></section>
+<section class="sheet cx-anim-up" id="weigh" hidden aria-label="Weigh-in"></section>
 <section class="sheet cx-anim-up" id="settings" hidden aria-label="Settings"></section>
 
 <script type="module" src="/lifting/app.js"></script>

@@ -7,25 +7,12 @@
 // weeks start on Monday. The streak is how many weeks in a row counted, ending with this
 // week if it already counts, otherwise with last week (so it doesn't drop to 0 on Monday).
 
+import { dayKey, weekStart, addDays } from "../core/weeks.js";
+export { dayKey, weekStart };
+
 export const PRACTICE = "_practice";
 export const DAY_MIN = 5;
 export const WEEK_DAYS = 3;
-
-// Local date as "YYYY-MM-DD".
-export function dayKey(d) {
-  const x = new Date(d);
-  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
-}
-
-// Midnight (local) of the Monday starting d's week.
-export function weekStart(d) {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
-  return x;
-}
-
-const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
 // Minutes practised per local day: Map("YYYY-MM-DD" -> minutes).
 export function minutesByDay(entries) {
