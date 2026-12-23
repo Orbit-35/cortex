@@ -41,3 +41,21 @@ test("the server wrote its startup backup into the test folder, not the real one
   }
   assert.fail("no backup in the test folder");
 });
+
+test("CORS: only the Android app's origin may call the API from another origin (DESIGN D71)", async () => {
+  const pre = (origin) => fetch(`${srv.url}/api/sync`, { method: "OPTIONS", headers: { Origin: origin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type" } });
+  const ok = await pre("https://localhost");
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get("access-control-allow-origin"), "https://localhost");
+  assert.equal(ok.headers.get("access-control-allow-credentials"), null, "no cookies");
+  const bad = await pre("https://evil.example");
+  assert.equal(bad.status, 400);
+  assert.equal(bad.headers.get("access-control-allow-origin"), null);
+  const http = await pre("http://localhost");
+  assert.equal(http.headers.get("access-control-allow-origin"), null, "the app is https only");
+  const post = await fetch(`${srv.url}/api/sync`, { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://localhost" }, body: JSON.stringify({ since: 0, entries: [] }) });
+  assert.equal(post.status, 200);
+  assert.equal(post.headers.get("access-control-allow-origin"), "https://localhost");
+  const plain = await fetch(`${srv.url}/api/version`);
+  assert.equal(plain.headers.get("access-control-allow-origin"), null, "the web app (same origin) is unchanged");
+});

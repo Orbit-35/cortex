@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -171,6 +172,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Cortex", lifespan=lifespan)
+
+# The Android app loads its pages from the phone (https://localhost), so its requests to this
+# server come from another origin. Only that exact origin is allowed. CORS is not a login:
+# the tailnet is still the only thing keeping others out (DESIGN D16, D71).
+CORS_ORIGINS = [o for o in os.environ.get("CORTEX_CORS_ORIGINS", "https://localhost").split(",") if o]
+app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["GET", "POST"],
+                   allow_headers=["Content-Type"], max_age=86400)
 
 
 class EntryBase(BaseModel):

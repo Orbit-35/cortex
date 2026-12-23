@@ -97,7 +97,7 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
 ### D13. Shared core module with no page code
 - **Decision:** storage and sync live in `static/core/cortex.js`: no DOM access, server address set via `configure({ apiBase })`.
 - **Why:** the long-term plan is three shells (web, Capacitor on Android, Tauri on Windows) with different layouts over the same data layer. All three run a web view, so IndexedDB plus this one file works in each unchanged.
-- **Trade-off:** native shells load pages from the device, not from the server, so the server will need CORS and auth before they can sync. Not built yet.
+- **Trade-off:** native shells load pages from the device, not from the server, so the server will need CORS and auth before they can sync. ~~Not built yet.~~ **CORS done (D71); login still open.**
 
 ### D14. Service worker: stale-while-revalidate, never touches `/api`
 **Superseded by D36** (the strategy changed; "never touches `/api`" still holds).
@@ -449,12 +449,19 @@ If step 3 or 4 fails (server down, no signal), nothing is lost: the outbox still
 - **Why:** the owner's plan for five tabs, and the question whether the heat map was enough: it shows how often, the bars show whether it's more or less than before.
 - **Trade-off:** one weigh-in a day means no morning and evening. Moving one to another day on one device while editing it on another, both offline, leaves two. Deletion markers take a little storage. The streak's one-workout week and Monday start are assumptions the owner can change.
 
+### D71. Android app: Capacitor 8 with the pages inside the app; CORS for its origin
+- **Decision (approach):** the Android app is Capacitor with the pages bundled in the APK (`webDir: static`), running at `https://localhost`, syncing to the PC server over Tailscale when it can reach it. It never loads pages from the server (`server.url` is for development only). appId `dev.cortex.app`, which is permanent: a new id is a new app with empty storage.
+- **Decision (versions):** Capacitor pinned to exact 8.x versions (core/android/cli 8.7.2) with the lock file committed. Capacitor 9 is out, but it needs a newer Android Studio, turns on edge-to-edge and drops the CSS inset variables the plan relies on; move later with `cap migrate`.
+- **Decision (CORS):** the server allows exactly `https://localhost` (override with `CORTEX_CORS_ORIGINS`), GET and POST, the Content-Type header, no cookies. The web app is same-origin and gets no CORS headers at all.
+- **Why:** the owner wants a real app: it opens without the PC, has its own mic permission and no "requires Chrome" popup. Bundled pages keep it local-first, which a wrapper around the server's pages wouldn't be.
+- **Trade-off:** CORS is not a login. Anything on the tailnet can still call the API, as before (D16). Updates need a reinstall over USB until live updates exist (planned in Stage 2). `@capacitor/assets` (the icon generator, run by hand on our own images) pulls packages with known advisories; it is a dev tool and never part of the app.
+
 ## Security and hosting
 
 ### D16. No auth yet; tailnet only
 - **Decision:** the API is open. It must only be reachable on the local network or over Tailscale (`tailscale serve`, never `funnel`) until login exists.
 - **Why:** single user, and auth done badly is worse than a network boundary done properly.
-- **Trade-off:** anyone on the same network can read and write. Login is a prerequisite for any public exposure and for the native shells.
+- **Trade-off:** anyone on the same network can read and write. Login is a prerequisite for any public exposure. ~~and for the native shells~~ **Amended by D71:** the Android app ships with CORS only, since it runs inside the same tailnet; login stays a prerequisite for going public.
 
 ### D17. Public repo, private data
 - **Decision:** the repository is public; databases, exports, raw import files and secrets are gitignored. Test data is obviously fake.
