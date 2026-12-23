@@ -9,9 +9,9 @@ cortex.db-*
 *.db
 *.sqlite
 *.sqlite3
-raw/
-exports/
-data/
+/raw/
+/exports/
+/data/
 backups/
 *.zip
 *.csv
@@ -30,3 +30,18 @@ CLAUDE.local.md
 tests/ui/out/
 node_modules/
 .test-tmp/
+
+# Android app (Capacitor): build output, copied web files, signing keys
+android/app/build/
+android/build/
+android/.gradle/
+android/.idea/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties

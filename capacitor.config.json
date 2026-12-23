@@ -1,0 +1,16 @@
+{
+  "appId": "dev.cortex.app",
+  "appName": "Cortex",
+  "webDir": "static",
+  "backgroundColor": "#111418",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "localhost"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DARK"
+    }
+  }
+}
